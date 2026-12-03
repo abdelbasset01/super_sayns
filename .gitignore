@@ -1,0 +1,16 @@
+# Environment secrets
+.env
+.env.local
+.env.*.local
+
+# Dependencies & build output
+node_modules/
+dist/
+build/
+
+# Supabase local temp files
+.supabase/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
