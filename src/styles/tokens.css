@@ -46,6 +46,10 @@
   --color-status-danger-bg: #FCECEC;
   --color-status-danger-border: #E8B8B5;
 
+  --color-status-info-text: #1D4E89;
+  --color-status-info-bg: #E8F0FB;
+  --color-status-info-border: #B7CCEA;
+
   --color-status-neutral-text: #3F4541;
   --color-status-neutral-bg: #EEF0EE;
   --color-status-neutral-border: #CED4CE;

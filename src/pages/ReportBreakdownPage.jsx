@@ -17,17 +17,18 @@ import {
   uploadBreakdownPhotos,
 } from '../lib/api'
 import { compressImageFile } from '../lib/imageCompression'
+import {
+  URGENCY_RESPONSE_LABEL,
+  dueState,
+  formatDueAt,
+  isGlassHazardCategory,
+  previewTicketPriority,
+  urgencyLabel,
+  urgencyTone,
+} from '../lib/ticketPriority'
 
-const URGENCY_OPTIONS = ['Faible', 'Normale', 'Haute', 'Critique']
 const MAX_PHOTOS = 3
 const MIN_DESCRIPTION_LENGTH = 10
-
-const URGENCY_TONE = {
-  Faible: 'neutral',
-  Normale: 'neutral',
-  Haute: 'warning',
-  Critique: 'danger',
-}
 
 const STATUS_TONE = {
   Signalé: 'warning',
@@ -50,7 +51,7 @@ export default function ReportBreakdownPage() {
   const [selectedRoomId, setSelectedRoomId] = useState(prefilledRoomId)
   const [selectedCategoryId, setSelectedCategoryId] = useState('')
   const [description, setDescription] = useState('')
-  const [urgency, setUrgency] = useState('Normale')
+  const [safetyHazard, setSafetyHazard] = useState(false)
   const [photos, setPhotos] = useState([])
   const [compressing, setCompressing] = useState(false)
 
@@ -139,7 +140,7 @@ export default function ReportBreakdownPage() {
     setSelectedRoomId('')
     setSelectedCategoryId('')
     setDescription('')
-    setUrgency('Normale')
+    setSafetyHazard(false)
     setPhotos([])
     setFieldErrors({})
     setPhotoError('')
@@ -159,9 +160,6 @@ export default function ReportBreakdownPage() {
     }
     if (description.trim().length < MIN_DESCRIPTION_LENGTH) {
       errors.description = `La description doit contenir au moins ${MIN_DESCRIPTION_LENGTH} caractères.`
-    }
-    if (!URGENCY_OPTIONS.includes(urgency)) {
-      errors.urgency = 'Veuillez choisir un niveau d’urgence.'
     }
     setFieldErrors(errors)
     return Object.keys(errors).length === 0
@@ -195,11 +193,10 @@ export default function ReportBreakdownPage() {
       const createdTicket = await reportBreakdown(
         selectedRoomId,
         description.trim(),
-        urgency,
         photoPaths,
-        user,
         selectedCategoryId || null,
         idempotencyKeyRef.current,
+        safetyHazard,
       )
 
       idempotencyKeyRef.current = null
@@ -211,7 +208,7 @@ export default function ReportBreakdownPage() {
       setSelectedRoomId('')
       setSelectedCategoryId('')
       setDescription('')
-      setUrgency('Normale')
+      setSafetyHazard(false)
       setPhotos([])
       setFieldErrors({})
       setPhotoError('')
@@ -230,6 +227,11 @@ export default function ReportBreakdownPage() {
   }
 
   const trimmedLength = description.trim().length
+  const selectedCategory =
+    categories.find((cat) => String(cat.id) === String(selectedCategoryId)) ||
+    null
+  const priorityPreview = previewTicketPriority(selectedCategory, safetyHazard)
+  const showGlassHazard = isGlassHazardCategory(selectedCategory)
 
   return (
     <div className="space-y-6">
@@ -252,8 +254,12 @@ export default function ReportBreakdownPage() {
                 </h2>
               </div>
               <StatusBadge
-                label={confirmedTicket.urgency}
-                tone={URGENCY_TONE[confirmedTicket.urgency] || 'neutral'}
+                label={urgencyLabel(
+                  confirmedTicket.urgency_code || confirmedTicket.urgency,
+                )}
+                tone={urgencyTone(
+                  confirmedTicket.urgency_code || confirmedTicket.urgency,
+                )}
               />
             </div>
 
@@ -268,6 +274,12 @@ export default function ReportBreakdownPage() {
                 <dt className="text-[var(--color-text-muted)]">Date et heure</dt>
                 <dd className="mt-0.5 font-medium tabular-nums text-[var(--color-text-primary)]">
                   {confirmedTicket.created_at || 'À l’instant'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[var(--color-text-muted)]">Échéance cible</dt>
+                <dd className="mt-0.5 font-medium tabular-nums text-[var(--color-text-primary)]">
+                  {formatDueAt(confirmedTicket.due_at) || 'Immédiat'}
                 </dd>
               </div>
               {confirmedTicket.assignment && (
@@ -343,6 +355,7 @@ export default function ReportBreakdownPage() {
                   value={selectedCategoryId}
                   onChange={(e) => {
                     setSelectedCategoryId(e.target.value)
+                    setSafetyHazard(false)
                     setFieldErrors((prev) => ({ ...prev, category: undefined }))
                   }}
                   aria-invalid={Boolean(fieldErrors.category)}
@@ -355,6 +368,39 @@ export default function ReportBreakdownPage() {
                   ))}
                 </SelectInput>
               </FormField>
+            )}
+
+            {/* 1c. Urgence calculée automatiquement (lecture seule) */}
+            {selectedCategory && (
+              <div className="rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2.5 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[var(--color-text-secondary)]">
+                    Urgence calculée automatiquement :
+                  </span>
+                  <StatusBadge
+                    label={urgencyLabel(priorityPreview.urgency)}
+                    tone={urgencyTone(priorityPreview.urgency)}
+                  />
+                  <span className="text-[var(--color-text-muted)]">
+                    Priorité n° {priorityPreview.rank} ·{' '}
+                    {URGENCY_RESPONSE_LABEL[priorityPreview.urgency]}
+                  </span>
+                </div>
+                {showGlassHazard && (
+                  <label className="mt-2.5 flex cursor-pointer items-start gap-2 text-[var(--color-text-primary)]">
+                    <input
+                      type="checkbox"
+                      checked={safetyHazard}
+                      onChange={(e) => setSafetyHazard(e.target.checked)}
+                      className="mt-0.5 accent-[var(--color-primary)]"
+                    />
+                    <span>
+                      Verre cassé / danger immédiat (fait passer le
+                      signalement en urgence critique)
+                    </span>
+                  </label>
+                )}
+              </div>
             )}
 
             {/* 2. Description */}
@@ -394,53 +440,7 @@ export default function ReportBreakdownPage() {
               </div>
             </FormField>
 
-            {/* 3. Urgence */}
-            <fieldset className="space-y-1.5">
-              <legend className="text-xs font-medium text-[var(--color-text-primary)]">
-                Urgence{' '}
-                <span
-                  className="text-[var(--color-status-danger-text)]"
-                  aria-hidden="true"
-                >
-                  *
-                </span>
-              </legend>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {URGENCY_OPTIONS.map((option) => {
-                  const radioId = `urgency-${option.toLowerCase()}`
-                  const checked = urgency === option
-                  return (
-                    <label
-                      key={option}
-                      htmlFor={radioId}
-                      className={`flex cursor-pointer items-center gap-2 rounded border px-3 py-2 text-xs font-medium transition-colors ${
-                        checked
-                          ? 'border-[var(--color-primary)] bg-[var(--color-primary-soft)] text-[var(--color-primary)]'
-                          : 'border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)]'
-                      }`}
-                    >
-                      <input
-                        id={radioId}
-                        type="radio"
-                        name="urgency"
-                        value={option}
-                        checked={checked}
-                        onChange={(e) => setUrgency(e.target.value)}
-                        className="accent-[var(--color-primary)]"
-                      />
-                      <span>{option}</span>
-                    </label>
-                  )
-                })}
-              </div>
-              {fieldErrors.urgency && (
-                <p className="text-[11px] font-medium text-[var(--color-status-danger-text)]">
-                  {fieldErrors.urgency}
-                </p>
-              )}
-            </fieldset>
-
-            {/* 4. Photos (optionnel, max 3) */}
+            {/* 3. Photos (optionnel, max 3) */}
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[var(--color-text-primary)]">
@@ -610,6 +610,9 @@ export default function ReportBreakdownPage() {
                       Urgence
                     </th>
                     <th className="sticky top-0 z-10 border-b border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2 font-semibold whitespace-nowrap">
+                      Échéance
+                    </th>
+                    <th className="sticky top-0 z-10 border-b border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2 font-semibold whitespace-nowrap">
                       Statut
                     </th>
                     <th className="sticky top-0 z-10 border-b border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2 font-semibold whitespace-nowrap">
@@ -644,9 +647,24 @@ export default function ReportBreakdownPage() {
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
                         <StatusBadge
-                          label={ticket.urgency}
-                          tone={URGENCY_TONE[ticket.urgency] || 'neutral'}
+                          label={urgencyLabel(
+                            ticket.urgency_code || ticket.urgency,
+                          )}
+                          tone={urgencyTone(
+                            ticket.urgency_code || ticket.urgency,
+                          )}
                         />
+                      </td>
+                      <td
+                        className={`px-3 py-2.5 whitespace-nowrap ${
+                          dueState(ticket.due_at) === 'overdue'
+                            ? 'font-semibold text-[var(--color-status-danger-text)]'
+                            : dueState(ticket.due_at) === 'soon'
+                              ? 'font-semibold text-[var(--color-status-warning-text)]'
+                              : 'text-[var(--color-text-secondary)]'
+                        }`}
+                      >
+                        {formatDueAt(ticket.due_at) || '—'}
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
                         <StatusBadge
@@ -672,6 +690,24 @@ export default function ReportBreakdownPage() {
       <TicketDetailDrawer
         ticket={activeTicket}
         onClose={() => setActiveTicket(null)}
+        onUrgencyUpdated={(ticketId, data) => {
+          const patch = {
+            urgency: data.urgency,
+            urgency_code: data.urgency_code,
+            priority_rank: data.priority_rank,
+            due_at: data.due_at,
+          }
+          setMyTickets((prev) =>
+            prev.map((item) =>
+              item.id === ticketId ? { ...item, ...patch } : item,
+            ),
+          )
+          setActiveTicket((prev) =>
+            prev && (prev.id || prev.ticket_id) === ticketId
+              ? { ...prev, ...patch }
+              : prev,
+          )
+        }}
       />
     </div>
   )

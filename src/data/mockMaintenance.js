@@ -10,8 +10,8 @@ export const MAINTENANCE_STATUSES = [
 export const URGENCY_META = {
   Critique: { tone: 'danger' },
   Haute: { tone: 'warning' },
-  Normale: { tone: 'accent' },
-  Basse: { tone: 'neutral' },
+  Normale: { tone: 'info' },
+  Faible: { tone: 'neutral' },
 }
 
 export const INITIAL_TICKETS = [

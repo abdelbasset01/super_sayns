@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
+import Button from '../ui/Button'
 import StatusBadge from '../ui/StatusBadge'
+import { useAuth } from '../../context/AuthContext'
+import { overrideTicketUrgency } from '../../lib/api'
+import {
+  URGENCY_LABELS,
+  dueState,
+  formatDueAt,
+  normalizeUrgencyCode,
+  urgencyLabel as toUrgencyLabel,
+  urgencyTone,
+} from '../../lib/ticketPriority'
 import { PhotoLightbox, SignedTicketThumbnail } from './PhotoLightbox'
-
-const URGENCY_TONE = {
-  Faible: 'neutral',
-  Normale: 'neutral',
-  Haute: 'warning',
-  Critique: 'danger',
-}
 
 const STATUS_TONE = {
   Signalé: 'warning',
@@ -26,13 +30,6 @@ const DB_STATUS_LABELS = {
   clos: 'Clôturé',
 }
 
-const DB_URGENCY_LABELS = {
-  faible: 'Faible',
-  normale: 'Normale',
-  haute: 'Haute',
-  critique: 'Critique',
-}
-
 function formatDateLabel(value) {
   if (!value) return ''
   const parsed = new Date(value)
@@ -48,8 +45,17 @@ function formatDateLabel(value) {
   })
 }
 
-export default function TicketDetailDrawer({ ticket, onClose }) {
+export default function TicketDetailDrawer({
+  ticket,
+  onClose,
+  onUrgencyUpdated,
+}) {
+  const { user } = useAuth()
   const [lightboxSrc, setLightboxSrc] = useState('')
+  const [appliedOverride, setAppliedOverride] = useState(null)
+  const [overrideCode, setOverrideCode] = useState('')
+  const [overriding, setOverriding] = useState(false)
+  const [overrideError, setOverrideError] = useState('')
 
   useEffect(() => {
     if (!ticket) return undefined
@@ -60,13 +66,43 @@ export default function TicketDetailDrawer({ ticket, onClose }) {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [ticket, lightboxSrc, onClose])
 
+  useEffect(() => {
+    setAppliedOverride(null)
+    setOverrideCode('')
+    setOverrideError('')
+  }, [ticket?.id, ticket?.ticket_id])
+
   if (!ticket) return null
 
   const ticketId = ticket.id || ticket.ticket_id
   const photos = ticket.photo_paths || []
   const rawEvents = ticket.ticket_events || ticket.events || []
   const statusLabel = DB_STATUS_LABELS[ticket.status] || ticket.status
-  const urgencyLabel = DB_URGENCY_LABELS[ticket.urgency] || ticket.urgency
+  const effectiveUrgency = appliedOverride?.urgency || ticket.urgency
+  const urgencyLabel = toUrgencyLabel(effectiveUrgency)
+  const due = dueState(appliedOverride?.due_at || ticket.due_at)
+  const priorityRank = appliedOverride?.priority_rank ?? ticket.priority_rank
+  const canOverride = ['chef_departement', 'rectorat'].includes(user?.role)
+
+  const handleOverride = async () => {
+    const code =
+      overrideCode || normalizeUrgencyCode(effectiveUrgency)
+    if (!code) return
+    setOverriding(true)
+    setOverrideError('')
+    try {
+      const data = await overrideTicketUrgency(ticketId, code)
+      if (data?.changed) {
+        setAppliedOverride(data)
+        onUrgencyUpdated?.(ticketId, data)
+      }
+      setOverrideCode('')
+    } catch (err) {
+      setOverrideError(err.message || 'Modification impossible.')
+    } finally {
+      setOverriding(false)
+    }
+  }
   const roomLabel =
     ticket.room_label ||
     [
@@ -120,15 +156,32 @@ export default function TicketDetailDrawer({ ticket, onClose }) {
           {/* Contenu défilant */}
           <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4 text-left">
             {/* Métadonnées */}
-            <div className="grid grid-cols-3 gap-2 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3 text-xs">
+            <div className="grid grid-cols-2 gap-2 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3 text-xs sm:grid-cols-4">
               <div>
                 <p className="text-[11px] text-[var(--color-text-muted)]">Urgence</p>
                 <div className="mt-1">
                   <StatusBadge
                     label={urgencyLabel}
-                    tone={URGENCY_TONE[urgencyLabel] || 'neutral'}
+                    tone={urgencyTone(effectiveUrgency)}
                   />
                 </div>
+              </div>
+              <div>
+                <p className="text-[11px] text-[var(--color-text-muted)]">
+                  Échéance
+                </p>
+                <p
+                  className={`mt-1 font-medium tabular-nums ${
+                    due === 'overdue'
+                      ? 'text-[var(--color-status-danger-text)]'
+                      : due === 'soon'
+                        ? 'text-[var(--color-status-warning-text)]'
+                        : 'text-[var(--color-text-primary)]'
+                  }`}
+                >
+                  {due === 'overdue' ? 'En retard · ' : ''}
+                  {formatDueAt(appliedOverride?.due_at || ticket.due_at) || '—'}
+                </p>
               </div>
               <div>
                 <p className="text-[11px] text-[var(--color-text-muted)]">Statut</p>
@@ -149,6 +202,54 @@ export default function TicketDetailDrawer({ ticket, onClose }) {
               </div>
             </div>
 
+            {canOverride && (
+              <section className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-xs">
+                <h3 className="font-semibold text-[var(--color-text-primary)]">
+                  Override administrateur
+                </h3>
+                <p className="mt-0.5 text-[11px] text-[var(--color-text-secondary)]">
+                  L’urgence est calculée depuis la catégorie. Une modification
+                  manuelle est journalisée (ancienne et nouvelle valeur).
+                </p>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <label htmlFor="override-urgency" className="sr-only">
+                    Nouvelle urgence
+                  </label>
+                  <select
+                    id="override-urgency"
+                    value={
+                      overrideCode || normalizeUrgencyCode(effectiveUrgency)
+                    }
+                    onChange={(e) => setOverrideCode(e.target.value)}
+                    className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 py-1.5 text-xs text-[var(--color-text-primary)]"
+                  >
+                    {Object.entries(URGENCY_LABELS).map(([code, label]) => (
+                      <option key={code} value={code}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={overriding}
+                    onClick={handleOverride}
+                  >
+                    {overriding ? 'Enregistrement...' : 'Appliquer'}
+                  </Button>
+                </div>
+                {overrideError && (
+                  <p
+                    role="alert"
+                    className="mt-1.5 text-[11px] font-medium text-[var(--color-status-danger-text)]"
+                  >
+                    {overrideError}
+                  </p>
+                )}
+              </section>
+            )}
+
             {(ticket.category_name_fr || ticket.assigned_fixer_name !== undefined || ticket.reporter_name) && (
               <dl className="grid grid-cols-1 gap-2.5 rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-xs sm:grid-cols-2">
                 {ticket.category_name_fr && (
@@ -158,6 +259,19 @@ export default function TicketDetailDrawer({ ticket, onClose }) {
                     </dt>
                     <dd className="mt-0.5 font-medium text-[var(--color-text-primary)]">
                       {ticket.category_name_fr}
+                    </dd>
+                  </div>
+                )}
+                {priorityRank != null && (
+                  <div>
+                    <dt className="text-[11px] text-[var(--color-text-muted)]">
+                      Priorité
+                    </dt>
+                    <dd className="mt-0.5 font-medium tabular-nums text-[var(--color-text-primary)]">
+                      n° {priorityRank}
+                      {ticket.safety_hazard
+                        ? ' · verre cassé / danger immédiat'
+                        : ''}
                     </dd>
                   </div>
                 )}

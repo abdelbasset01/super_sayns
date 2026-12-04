@@ -22,7 +22,6 @@ import { useAuth } from '../context/AuthContext'
 import {
   INITIAL_TICKETS,
   MAINTENANCE_STATUSES,
-  URGENCY_META,
 } from '../data/mockMaintenance'
 import { INITIAL_ROOMS } from '../data/mockRooms'
 import {
@@ -31,6 +30,12 @@ import {
   ROLE_LABELS,
   supabase,
 } from '../lib/api'
+import {
+  dueState,
+  formatDueAt,
+  urgencyLabel,
+  urgencyTone,
+} from '../lib/ticketPriority'
 
 const STATUS_TONE = {
   Signalé: 'warning',
@@ -50,11 +55,21 @@ const DB_STATUS_META = {
   clos: { label: 'Clôturé', tone: 'success' },
 }
 
-const DB_URGENCY_META = {
-  faible: { label: 'Faible', tone: 'neutral' },
-  normale: { label: 'Normale', tone: 'accent' },
-  haute: { label: 'Haute', tone: 'warning' },
-  critique: { label: 'Critique', tone: 'danger' },
+function DueBadge({ value }) {
+  if (!value) return <span className="text-[11px] text-[var(--color-text-muted)]">—</span>
+  const state = dueState(value)
+  const toneClass =
+    state === 'overdue'
+      ? 'font-semibold text-[var(--color-status-danger-text)]'
+      : state === 'soon'
+        ? 'font-semibold text-[var(--color-status-warning-text)]'
+        : 'text-[var(--color-text-secondary)]'
+  return (
+    <span className={`whitespace-nowrap tabular-nums ${toneClass}`}>
+      {state === 'overdue' ? 'En retard · ' : ''}
+      {formatDueAt(value)}
+    </span>
+  )
 }
 
 const PROGRESS_BY_STATUS = {
@@ -121,7 +136,13 @@ function AtsLiveMaintenanceView() {
         assigned: assignedFilter,
         location: locationSearch.trim() || null,
       })
-      setTickets(rows)
+      const sorted = [...rows].sort(
+        (a, b) =>
+          (a.priority_rank ?? 99) - (b.priority_rank ?? 99) ||
+          new Date(a.created_at) - new Date(b.created_at) ||
+          Number(a.ticket_id) - Number(b.ticket_id),
+      )
+      setTickets(sorted)
     } catch (err) {
       setLoadError(
         err.message || 'Impossible de charger les pannes de votre périmètre.',
@@ -216,6 +237,20 @@ function AtsLiveMaintenanceView() {
       ),
     },
     {
+      key: 'priority_rank',
+      label: 'Priorité / Échéance',
+      render: (ticket) => (
+        <div>
+          <span className="font-semibold tabular-nums text-[var(--color-text-primary)]">
+            n° {ticket.priority_rank ?? '—'}
+          </span>
+          <p className="mt-0.5">
+            <DueBadge value={ticket.due_at} />
+          </p>
+        </div>
+      ),
+    },
+    {
       key: 'room_code',
       label: 'Localisation',
       render: (ticket) => (
@@ -282,14 +317,13 @@ function AtsLiveMaintenanceView() {
           label: ticket.status,
           tone: 'neutral',
         }
-        const urg = DB_URGENCY_META[ticket.urgency] || {
-          label: ticket.urgency,
-          tone: 'neutral',
-        }
         return (
           <div className="flex flex-wrap items-center gap-1.5">
             <StatusBadge label={st.label} tone={st.tone} dot />
-            <StatusBadge label={urg.label} tone={urg.tone} />
+            <StatusBadge
+              label={urgencyLabel(ticket.urgency)}
+              tone={urgencyTone(ticket.urgency)}
+            />
           </div>
         )
       },
@@ -482,7 +516,6 @@ function MockMaintenanceView() {
   const [tickets, setTickets] = useState(INITIAL_TICKETS)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
-  const [urgencyFilter, setUrgencyFilter] = useState('all')
   const [currentPage, setCurrentPage] = useState(1)
   const [selectedTicket, setSelectedTicket] = useState(null)
   const [reportOpen, setReportOpen] = useState(false)
@@ -491,7 +524,6 @@ function MockMaintenanceView() {
     roomCode: INITIAL_ROOMS[0].code,
     title: '',
     description: '',
-    urgency: 'Normale',
     reporter: 'Pr. Karim Mansouri',
   })
   const [reportError, setReportError] = useState('')
@@ -508,11 +540,9 @@ function MockMaintenanceView() {
         ticket.provider.toLowerCase().includes(query)
       const matchesStatus =
         statusFilter === 'all' || ticket.status === statusFilter
-      const matchesUrgency =
-        urgencyFilter === 'all' || ticket.urgency === urgencyFilter
-      return matchesSearch && matchesStatus && matchesUrgency
+      return matchesSearch && matchesStatus
     })
-  }, [tickets, search, statusFilter, urgencyFilter])
+  }, [tickets, search, statusFilter])
 
   const totalPages = Math.max(1, Math.ceil(filteredTickets.length / PAGE_SIZE))
   const safePage = Math.min(currentPage, totalPages)
@@ -522,12 +552,11 @@ function MockMaintenanceView() {
   )
 
   const hasActiveFilters =
-    Boolean(search.trim()) || statusFilter !== 'all' || urgencyFilter !== 'all'
+    Boolean(search.trim()) || statusFilter !== 'all'
 
   const handleReset = () => {
     setSearch('')
     setStatusFilter('all')
-    setUrgencyFilter('all')
     setCurrentPage(1)
   }
 
@@ -545,7 +574,7 @@ function MockMaintenanceView() {
       building: room ? room.building : 'Campus',
       title: reportForm.title.trim(),
       description: reportForm.description.trim(),
-      urgency: reportForm.urgency,
+      urgency: 'Normale',
       status: 'Signalé',
       progress: 15,
       reporter: reportForm.reporter.trim() || 'Agent campus',
@@ -625,8 +654,8 @@ function MockMaintenanceView() {
       label: 'Urgence',
       render: (ticket) => (
         <StatusBadge
-          label={ticket.urgency}
-          tone={URGENCY_META[ticket.urgency]?.tone || 'neutral'}
+          label={urgencyLabel(ticket.urgency)}
+          tone={urgencyTone(ticket.urgency)}
         />
       ),
     },
@@ -745,19 +774,6 @@ function MockMaintenanceView() {
               ...MAINTENANCE_STATUSES.map((s) => ({ value: s, label: s })),
             ],
           },
-          {
-            id: 'urgency',
-            label: 'Filtrer par urgence',
-            value: urgencyFilter,
-            onChange: (val) => {
-              setUrgencyFilter(val)
-              setCurrentPage(1)
-            },
-            options: [
-              { value: 'all', label: 'Toutes les urgences' },
-              ...Object.keys(URGENCY_META).map((u) => ({ value: u, label: u })),
-            ],
-          },
         ]}
       />
 
@@ -803,8 +819,8 @@ function MockMaintenanceView() {
                   {selectedTicket.title}
                 </span>
                 <StatusBadge
-                  label={selectedTicket.urgency}
-                  tone={URGENCY_META[selectedTicket.urgency]?.tone || 'neutral'}
+                  label={urgencyLabel(selectedTicket.urgency)}
+                  tone={urgencyTone(selectedTicket.urgency)}
                 />
               </div>
               <p className="mt-2 leading-relaxed text-[var(--color-text-secondary)]">
@@ -890,22 +906,6 @@ function MockMaintenanceView() {
                 {INITIAL_ROOMS.map((room) => (
                   <option key={room.id} value={room.code}>
                     {room.code} — {room.name}
-                  </option>
-                ))}
-              </SelectInput>
-            </FormField>
-
-            <FormField label="Niveau d’urgence" htmlFor="mnt-urgency" required>
-              <SelectInput
-                id="mnt-urgency"
-                value={reportForm.urgency}
-                onChange={(e) =>
-                  setReportForm((prev) => ({ ...prev, urgency: e.target.value }))
-                }
-              >
-                {Object.keys(URGENCY_META).map((u) => (
-                  <option key={u} value={u}>
-                    {u}
                   </option>
                 ))}
               </SelectInput>

@@ -160,13 +160,6 @@ function formatFrenchTimestamp(iso) {
   })
 }
 
-const URGENCY_TO_DB = {
-  Faible: 'faible',
-  Normale: 'normale',
-  Haute: 'haute',
-  Critique: 'critique',
-}
-
 export function getDemoCredentials(entryGroupId, adminRole = 'chef_departement') {
   const targetRole =
     entryGroupId === 'administration' ? adminRole : entryGroupId
@@ -687,19 +680,21 @@ export async function getTicketPhotoSignedUrl(ticketId, photoPath) {
 export async function reportBreakdown(
   room,
   description,
-  urgency,
   photo_paths = [],
-  _reporterProfile = null,
   categoryId = null,
   idempotencyKey = null,
+  safetyHazard = false,
 ) {
   await requireSession()
 
+  // Urgency is intentionally NOT sent: it is computed from the category
+  // server-side (see migration 005). Only the safety-hazard exception is
+  // forwarded for the Carpenter & Glazier category.
   const payload = {
     p_room: Number(room),
     p_description: description,
-    p_urgency: URGENCY_TO_DB[urgency] || urgency.toLowerCase(),
     p_photos: photo_paths || [],
+    p_safety_hazard: Boolean(safetyHazard),
   }
   if (categoryId) {
     payload.p_category_id = Number(categoryId)
@@ -724,6 +719,8 @@ export async function reportBreakdown(
     ? `${roomInfo.code}, ${roomInfo.buildings?.name || 'Campus'}, ${roomInfo.level === 0 ? 'RDC' : `Niveau ${roomInfo.level}`}`
     : `Salle #${room}`
 
+  const urgencyCode = data?.urgency_code || 'normale'
+
   return {
     id: data?.ticket_id,
     ticket_id: data?.ticket_id,
@@ -732,7 +729,11 @@ export async function reportBreakdown(
     room_code: roomInfo?.code || String(room),
     room_label: roomLabel,
     description: description.trim(),
-    urgency,
+    urgency: data?.urgency || 'Normale',
+    urgency_code: urgencyCode,
+    priority_rank: data?.priority_rank ?? null,
+    due_at: data?.due_at || null,
+    safety_hazard: Boolean(data?.safety_hazard),
     status: 'Signalé',
     progress: 0,
     created_at: new Date().toLocaleString('fr-FR'),
@@ -757,7 +758,7 @@ export async function getMyBreakdownReports(user) {
   const { data, error } = await supabase
     .from('tickets')
     .select(
-      'id, number, room_id, description, urgency, photo_paths, status, progress, created_at, rooms(code, level, buildings(name)), ticket_events(id, status, progress, note, created_at)',
+      'id, number, room_id, description, urgency, priority_rank, due_at, safety_hazard, photo_paths, status, progress, created_at, rooms(code, level, buildings(name)), ticket_events(id, status, progress, note, created_at)',
     )
     .eq('reporter_id', session.user.id)
     .order('created_at', { ascending: false })
@@ -791,6 +792,10 @@ export async function getMyBreakdownReports(user) {
       : `#${t.room_id}`,
     description: t.description,
     urgency: urgencyLabels[t.urgency] || t.urgency,
+    urgency_code: t.urgency,
+    priority_rank: t.priority_rank,
+    due_at: t.due_at,
+    safety_hazard: Boolean(t.safety_hazard),
     status: statusLabels[t.status] || t.status,
     progress: t.progress,
     created_at: new Date(t.created_at).toLocaleString('fr-FR'),
@@ -825,6 +830,19 @@ export async function getAtsBreakdowns({
     throw new Error(`Impossible de charger les pannes : ${error.message}`)
   }
   return data || []
+}
+
+export async function overrideTicketUrgency(ticketId, urgency, reason = null) {
+  await requireSession()
+  const { data, error } = await supabase.rpc('override_ticket_urgency', {
+    p_ticket_id: Number(ticketId),
+    p_urgency: urgency,
+    p_reason: reason || null,
+  })
+  if (error) {
+    throw new Error(`Impossible de modifier l’urgence : ${error.message}`)
+  }
+  return data
 }
 
 export async function getAtsBreakdownDetail(ticketId) {

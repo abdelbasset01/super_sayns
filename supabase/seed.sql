@@ -228,9 +228,22 @@ begin
   limit greatest(150 - v_have, 0);
 
   with t as (
-    insert into tickets (room_id, reporter_id, description, urgency, status, progress,
+    insert into tickets (room_id, reporter_id, description, category_id, status, progress,
                          provider, quote, final_cost, planned_start, planned_end, created_at)
-    select r.id, x.rep, x.descr, x.urg::urgency_level, x.st::ticket_status, x.prog,
+    select r.id, x.rep, x.descr,
+           (select mc.id from maintenance_categories mc where mc.code = case x.ord
+              when 1 then 'audiovisual'
+              when 2 then 'building_plumbing'
+              when 3 then 'it_network'
+              when 4 then 'lab_sports'
+              when 5 then 'hvac'
+              when 6 then 'carpentry_glazing'
+              when 7 then 'audiovisual'
+              when 8 then 'carpentry_glazing'
+              when 9 then 'audiovisual'
+              when 10 then 'electrical'
+            end),
+           x.st::ticket_status, x.prog,
            x.prov, x.quote, x.cost, x.ps, x.pe, now() - x.age
     from (values
       (1,  'A-204',    v_student, 'Le projecteur ne s''allume plus',                  'haute',    'signale',   0,   null::text,              null::numeric, null::numeric, null::timestamptz, null::timestamptz, interval '3 hours'),
