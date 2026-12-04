@@ -1,0 +1,615 @@
+import { useEffect, useRef, useState } from 'react'
+import { Camera, ImagePlus, Trash2 } from 'lucide-react'
+import RoomSearchSelect from '../components/breakdown/RoomSearchSelect'
+import TicketDetailDrawer from '../components/breakdown/TicketDetailDrawer'
+import Button from '../components/ui/Button'
+import EmptyState from '../components/ui/EmptyState'
+import { FormField, TextareaInput } from '../components/ui/FormField'
+import PageHeader from '../components/ui/PageHeader'
+import StatusBadge from '../components/ui/StatusBadge'
+import { useAuth } from '../context/AuthContext'
+import {
+  getBreakdownRooms,
+  getMyBreakdownReports,
+  reportBreakdown,
+  uploadBreakdownPhotos,
+} from '../lib/api'
+import { compressImageFile } from '../lib/imageCompression'
+
+const URGENCY_OPTIONS = ['Faible', 'Normale', 'Haute', 'Critique']
+const MAX_PHOTOS = 3
+const MIN_DESCRIPTION_LENGTH = 10
+
+const URGENCY_TONE = {
+  Faible: 'neutral',
+  Normale: 'neutral',
+  Haute: 'warning',
+  Critique: 'danger',
+}
+
+const STATUS_TONE = {
+  Signalé: 'warning',
+  Planifié: 'neutral',
+  'En cours': 'warning',
+  Résolu: 'success',
+}
+
+export default function ReportBreakdownPage() {
+  const { user } = useAuth()
+
+  const [rooms, setRooms] = useState([])
+  const [myTickets, setMyTickets] = useState([])
+  const [loadingTickets, setLoadingTickets] = useState(true)
+
+  // État du formulaire
+  const [selectedRoomId, setSelectedRoomId] = useState('')
+  const [description, setDescription] = useState('')
+  const [urgency, setUrgency] = useState('Normale')
+  const [photos, setPhotos] = useState([])
+  const [compressing, setCompressing] = useState(false)
+
+  // Validation & soumission
+  const [fieldErrors, setFieldErrors] = useState({})
+  const [photoError, setPhotoError] = useState('')
+  const [submitError, setSubmitError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState(null)
+
+  // Confirmation & panneau latéral
+  const [confirmedTicket, setConfirmedTicket] = useState(null)
+  const [activeTicket, setActiveTicket] = useState(null)
+
+  const submittingRef = useRef(false)
+  const cameraInputRef = useRef(null)
+  const galleryInputRef = useRef(null)
+
+  useEffect(() => {
+    let active = true
+    Promise.all([getBreakdownRooms(), getMyBreakdownReports(user)]).then(
+      ([roomRows, ticketRows]) => {
+        if (!active) return
+        setRooms(roomRows)
+        setMyTickets(ticketRows)
+        setLoadingTickets(false)
+      },
+    )
+    return () => {
+      active = false
+    }
+  }, [user])
+
+  const handleFilesSelected = async (event) => {
+    const rawFiles = Array.from(event.target.files || [])
+    event.target.value = ''
+    if (rawFiles.length === 0) return
+
+    setPhotoError('')
+
+    const remaining = MAX_PHOTOS - photos.length
+    if (remaining <= 0) {
+      setPhotoError(`Maximum ${MAX_PHOTOS} photos autorisées par signalement.`)
+      return
+    }
+
+    const filesToProcess = rawFiles.slice(0, remaining)
+    if (rawFiles.length > remaining) {
+      setPhotoError(
+        `Seules ${remaining} photo${remaining > 1 ? 's' : ''} supplémentaire${remaining > 1 ? 's' : ''} ont été retenues (maximum ${MAX_PHOTOS}).`,
+      )
+    }
+
+    setCompressing(true)
+    try {
+      const compressedList = []
+      for (const file of filesToProcess) {
+        if (!file.type || !file.type.startsWith('image/')) {
+          throw new Error(
+            `Le fichier « ${file.name} » a été refusé : seules les images sont acceptées.`,
+          )
+        }
+        const compressed = await compressImageFile(file)
+        compressedList.push(compressed)
+      }
+      setPhotos((prev) => [...prev, ...compressedList])
+    } catch (err) {
+      setPhotoError(
+        err.message || 'Impossible de traiter l’image sélectionnée.',
+      )
+    } finally {
+      setCompressing(false)
+    }
+  }
+
+  const handleRemovePhoto = (photoId) => {
+    setPhotos((prev) => prev.filter((item) => item.id !== photoId))
+    setPhotoError('')
+  }
+
+  const resetForm = () => {
+    setSelectedRoomId('')
+    setDescription('')
+    setUrgency('Normale')
+    setPhotos([])
+    setFieldErrors({})
+    setPhotoError('')
+    setSubmitError('')
+    setUploadProgress(null)
+    setConfirmedTicket(null)
+  }
+
+  const validateForm = () => {
+    const errors = {}
+    if (!selectedRoomId) {
+      errors.room = 'Veuillez sélectionner une salle.'
+    }
+    if (description.trim().length < MIN_DESCRIPTION_LENGTH) {
+      errors.description = `La description doit contenir au moins ${MIN_DESCRIPTION_LENGTH} caractères.`
+    }
+    if (!URGENCY_OPTIONS.includes(urgency)) {
+      errors.urgency = 'Veuillez choisir un niveau d’urgence.'
+    }
+    setFieldErrors(errors)
+    return Object.keys(errors).length === 0
+  }
+
+  const handleSubmit = async (event) => {
+    event.preventDefault()
+    if (submittingRef.current) return
+
+    setSubmitError('')
+    if (!validateForm()) return
+
+    submittingRef.current = true
+    setSubmitting(true)
+    setUploadProgress(photos.length > 0 ? 0 : null)
+
+    try {
+      let photoPaths = []
+      if (photos.length > 0) {
+        photoPaths = await uploadBreakdownPhotos(photos, (pct) => {
+          setUploadProgress(pct)
+        })
+      }
+
+      const createdTicket = await reportBreakdown(
+        selectedRoomId,
+        description.trim(),
+        urgency,
+        photoPaths,
+        user,
+      )
+
+      setConfirmedTicket(createdTicket)
+      const updatedTickets = await getMyBreakdownReports(user)
+      setMyTickets(updatedTickets)
+
+      // Nettoyage des champs après succès
+      setSelectedRoomId('')
+      setDescription('')
+      setUrgency('Normale')
+      setPhotos([])
+      setFieldErrors({})
+      setPhotoError('')
+      setUploadProgress(null)
+    } catch (err) {
+      // En cas d'échec, on conserve les données saisies dans le formulaire
+      setSubmitError(
+        err.message ||
+          'Une erreur est survenue lors de l’envoi du signalement.',
+      )
+      setUploadProgress(null)
+    } finally {
+      submittingRef.current = false
+      setSubmitting(false)
+    }
+  }
+
+  const trimmedLength = description.trim().length
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Signaler une panne"
+        subtitle="Déclarez un dysfonctionnement matériel ou technique dans une salle et suivez l’avancement de vos signalements."
+      />
+
+      {/* Partie 1 : Formulaire ou Carte de confirmation */}
+      <section aria-label="Formulaire de signalement">
+        {confirmedTicket ? (
+          <div className="max-w-2xl rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 text-left sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] pb-3">
+              <div>
+                <p className="text-xs font-medium text-[var(--color-text-secondary)]">
+                  Signalement enregistré
+                </p>
+                <h2 className="mt-0.5 text-base font-semibold tabular-nums text-[var(--color-text-primary)]">
+                  Ticket {confirmedTicket.ticket_number}
+                </h2>
+              </div>
+              <StatusBadge
+                label={confirmedTicket.urgency}
+                tone={URGENCY_TONE[confirmedTicket.urgency] || 'neutral'}
+              />
+            </div>
+
+            <dl className="mt-3 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+              <div>
+                <dt className="text-[var(--color-text-muted)]">Salle concernée</dt>
+                <dd className="mt-0.5 font-medium text-[var(--color-text-primary)]">
+                  {confirmedTicket.room_label}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[var(--color-text-muted)]">Date et heure</dt>
+                <dd className="mt-0.5 font-medium tabular-nums text-[var(--color-text-primary)]">
+                  {confirmedTicket.created_at}
+                </dd>
+              </div>
+            </dl>
+
+            <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--color-border)] pt-3.5">
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => setActiveTicket(confirmedTicket)}
+              >
+                Voir mon signalement
+              </Button>
+              <Button variant="secondary" size="sm" onClick={resetForm}>
+                Nouveau signalement
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <form
+            onSubmit={handleSubmit}
+            noValidate
+            className="max-w-2xl space-y-4 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 text-left sm:p-5"
+          >
+            {submitError && (
+              <div
+                role="alert"
+                className="rounded border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] px-3 py-2 text-xs text-[var(--color-status-danger-text)]"
+              >
+                {submitError}
+              </div>
+            )}
+
+            {/* 1. Salle */}
+            <FormField
+              label="Salle"
+              htmlFor="breakdown-room"
+              error={fieldErrors.room}
+              required
+            >
+              <RoomSearchSelect
+                id="breakdown-room"
+                rooms={rooms}
+                value={selectedRoomId}
+                onChange={(roomId) => {
+                  setSelectedRoomId(roomId)
+                  setFieldErrors((prev) => ({ ...prev, room: undefined }))
+                }}
+                error={fieldErrors.room}
+              />
+            </FormField>
+
+            {/* 2. Description */}
+            <FormField
+              label="Description"
+              htmlFor="breakdown-description"
+              error={fieldErrors.description}
+              required
+            >
+              <TextareaInput
+                id="breakdown-description"
+                rows={4}
+                value={description}
+                onChange={(e) => {
+                  setDescription(e.target.value)
+                  if (e.target.value.trim().length >= MIN_DESCRIPTION_LENGTH) {
+                    setFieldErrors((prev) => ({
+                      ...prev,
+                      description: undefined,
+                    }))
+                  }
+                }}
+                placeholder="Décrivez précisément le problème constaté (équipement, nature de la panne)..."
+                aria-invalid={Boolean(fieldErrors.description)}
+              />
+              <div className="flex items-center justify-between pt-1 text-[11px] tabular-nums">
+                <span
+                  className={
+                    trimmedLength >= MIN_DESCRIPTION_LENGTH
+                      ? 'text-[var(--color-text-secondary)]'
+                      : 'text-[var(--color-text-muted)]'
+                  }
+                >
+                  {trimmedLength} caractère{trimmedLength > 1 ? 's' : ''} (minimum{' '}
+                  {MIN_DESCRIPTION_LENGTH})
+                </span>
+              </div>
+            </FormField>
+
+            {/* 3. Urgence */}
+            <fieldset className="space-y-1.5">
+              <legend className="text-xs font-medium text-[var(--color-text-primary)]">
+                Urgence{' '}
+                <span
+                  className="text-[var(--color-status-danger-text)]"
+                  aria-hidden="true"
+                >
+                  *
+                </span>
+              </legend>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {URGENCY_OPTIONS.map((option) => {
+                  const radioId = `urgency-${option.toLowerCase()}`
+                  const checked = urgency === option
+                  return (
+                    <label
+                      key={option}
+                      htmlFor={radioId}
+                      className={`flex cursor-pointer items-center gap-2 rounded border px-3 py-2 text-xs font-medium transition-colors ${
+                        checked
+                          ? 'border-[var(--color-primary)] bg-[var(--color-primary-soft)] text-[var(--color-primary)]'
+                          : 'border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)]'
+                      }`}
+                    >
+                      <input
+                        id={radioId}
+                        type="radio"
+                        name="urgency"
+                        value={option}
+                        checked={checked}
+                        onChange={(e) => setUrgency(e.target.value)}
+                        className="accent-[var(--color-primary)]"
+                      />
+                      <span>{option}</span>
+                    </label>
+                  )
+                })}
+              </div>
+              {fieldErrors.urgency && (
+                <p className="text-[11px] font-medium text-[var(--color-status-danger-text)]">
+                  {fieldErrors.urgency}
+                </p>
+              )}
+            </fieldset>
+
+            {/* 4. Photos (optionnel, max 3) */}
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[var(--color-text-primary)]">
+                  Photos (optionnel, {photos.length}/{MAX_PHOTOS})
+                </span>
+                {compressing && (
+                  <span className="text-[11px] text-[var(--color-text-secondary)]">
+                    Compression en cours...
+                  </span>
+                )}
+              </div>
+
+              {/* Inputs cachés liés aux deux boutons */}
+              <input
+                ref={cameraInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={handleFilesSelected}
+                className="sr-only"
+                aria-label="Prendre une photo avec la caméra"
+              />
+              <input
+                ref={galleryInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={handleFilesSelected}
+                className="sr-only"
+                aria-label="Choisir des photos depuis la galerie"
+              />
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={submitting || compressing || photos.length >= MAX_PHOTOS}
+                  onClick={() => cameraInputRef.current?.click()}
+                >
+                  <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                  Prendre une photo
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={submitting || compressing || photos.length >= MAX_PHOTOS}
+                  onClick={() => galleryInputRef.current?.click()}
+                >
+                  <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Choisir depuis la galerie
+                </Button>
+              </div>
+
+              <p className="text-[11px] text-[var(--color-text-muted)]">
+                Compression automatique côté navigateur (1280 px max, environ 300 Ko par image).
+              </p>
+
+              {photoError && (
+                <p
+                  role="alert"
+                  className="text-[11px] font-medium text-[var(--color-status-danger-text)]"
+                >
+                  {photoError}
+                </p>
+              )}
+
+              {photos.length > 0 && (
+                <ul className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-3">
+                  {photos.map((photo) => (
+                    <li
+                      key={photo.id}
+                      className="overflow-hidden rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)]"
+                    >
+                      <img
+                        src={photo.previewUrl}
+                        alt={photo.name}
+                        className="h-24 w-full object-cover"
+                      />
+                      <div className="flex items-center justify-between gap-2 px-2 py-1.5 text-[11px]">
+                        <span className="truncate tabular-nums text-[var(--color-text-secondary)]">
+                          {photo.sizeKB} Ko
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemovePhoto(photo.id)}
+                          disabled={submitting}
+                          aria-label={`Supprimer ${photo.name}`}
+                          className="inline-flex items-center gap-1 font-medium text-[var(--color-status-danger-text)] hover:underline disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3 w-3" aria-hidden="true" />
+                          Retirer
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {uploadProgress !== null && (
+                <div className="space-y-1 pt-1" role="status" aria-live="polite">
+                  <div className="flex justify-between text-[11px] tabular-nums text-[var(--color-text-secondary)]">
+                    <span>Téléversement des photos...</span>
+                    <span>{uploadProgress} %</span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded bg-[var(--color-bg-subtle)]">
+                    <div
+                      className="h-full bg-[var(--color-primary)] transition-all"
+                      style={{ width: `${uploadProgress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 5. Bouton d'envoi */}
+            <div className="border-t border-[var(--color-border)] pt-3.5">
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={submitting || compressing}
+              >
+                {submitting
+                  ? 'Envoi en cours...'
+                  : 'Envoyer le signalement'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </section>
+
+      {/* Partie 2 : Mes signalements */}
+      <section aria-label="Mes signalements" className="space-y-2.5 text-left">
+        <div>
+          <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">
+            Mes signalements ({myTickets.length})
+          </h2>
+          <p className="text-xs text-[var(--color-text-secondary)]">
+            Cliquez sur une ligne pour consulter les photos, la description et l’historique d’intervention.
+          </p>
+        </div>
+
+        {loadingTickets ? (
+          <div className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 text-xs text-[var(--color-text-secondary)]">
+            Chargement de vos signalements...
+          </div>
+        ) : myTickets.length === 0 ? (
+          <EmptyState
+            title="Aucun signalement déposé"
+            description="Vous n’avez pas encore signalé de panne."
+          />
+        ) : (
+          <div className="overflow-hidden rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
+            <div className="max-h-[420px] overflow-x-auto overflow-y-auto">
+              <table className="w-full min-w-[600px] border-collapse text-left text-xs tabular-nums">
+                <thead>
+                  <tr className="border-b border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-primary)]">
+                    <th className="sticky top-0 z-10 border-b border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2 font-semibold whitespace-nowrap">
+                      Numéro
+                    </th>
+                    <th className="sticky top-0 z-10 border-b border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2 font-semibold whitespace-nowrap">
+                      Salle
+                    </th>
+                    <th className="sticky top-0 z-10 border-b border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2 font-semibold whitespace-nowrap">
+                      Urgence
+                    </th>
+                    <th className="sticky top-0 z-10 border-b border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2 font-semibold whitespace-nowrap">
+                      Statut
+                    </th>
+                    <th className="sticky top-0 z-10 border-b border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2 font-semibold whitespace-nowrap">
+                      Progression
+                    </th>
+                    <th className="sticky top-0 z-10 border-b border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2 font-semibold whitespace-nowrap">
+                      Date
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--color-border)]">
+                  {myTickets.map((ticket) => (
+                    <tr
+                      key={ticket.id}
+                      onClick={() => setActiveTicket(ticket)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          setActiveTicket(ticket)
+                        }
+                      }}
+                      tabIndex={0}
+                      role="button"
+                      aria-label={`Ouvrir le détail du signalement ${ticket.ticket_number}`}
+                      className="cursor-pointer transition-colors hover:bg-[var(--color-bg-hover)]"
+                    >
+                      <td className="px-3 py-2.5 font-semibold whitespace-nowrap text-[var(--color-primary)]">
+                        {ticket.ticket_number}
+                      </td>
+                      <td className="px-3 py-2.5 text-[var(--color-text-primary)]">
+                        {ticket.room_label}
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <StatusBadge
+                          label={ticket.urgency}
+                          tone={URGENCY_TONE[ticket.urgency] || 'neutral'}
+                        />
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <StatusBadge
+                          label={ticket.status}
+                          tone={STATUS_TONE[ticket.status] || 'neutral'}
+                        />
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap font-medium text-[var(--color-text-primary)]">
+                        {ticket.progress} %
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap text-[var(--color-text-secondary)]">
+                        {ticket.created_at}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <TicketDetailDrawer
+        ticket={activeTicket}
+        onClose={() => setActiveTicket(null)}
+      />
+    </div>
+  )
+}

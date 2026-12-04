@@ -1,0 +1,51 @@
+/*
+ * UniSpace R13 — Design Tokens (Identité institutionnelle)
+ * Pour changer la couleur principale du logo, modifiez uniquement --color-primary ci-dessous.
+ */
+
+:root {
+  --color-primary: #1F3A5F;
+
+  /* Dérivés automatiques depuis --color-primary */
+  --color-primary-hover: color-mix(in srgb, var(--color-primary) 86%, black);
+  --color-primary-active: color-mix(in srgb, var(--color-primary) 78%, white 22%);
+  --color-primary-soft: color-mix(in srgb, var(--color-primary) 10%, white);
+  --color-primary-border: color-mix(in srgb, var(--color-primary) 30%, white);
+
+  /* Surfaces et arrière-plans */
+  --color-bg-app: #F6F5F2;
+  --color-bg-surface: #FFFFFF;
+  --color-bg-subtle: #EFEDE8;
+  --color-bg-hover: #F2F0EB;
+
+  /* Typographie et bordures */
+  --color-text-primary: #1A1A1A;
+  --color-text-secondary: #4E4D49;
+  --color-text-muted: #6E6C66;
+  --color-border: #D9D6CF;
+  --color-border-strong: #BDB8AE;
+
+  /* Barre latérale (basée sur --color-primary) */
+  --color-sidebar-bg: var(--color-primary);
+  --color-sidebar-surface: color-mix(in srgb, var(--color-primary) 80%, black);
+  --color-sidebar-border: color-mix(in srgb, var(--color-primary) 75%, white 25%);
+  --color-sidebar-text: #F2F4F7;
+  --color-sidebar-muted: #C6D1DE;
+
+  /* Statuts sémantiques (réservés uniquement aux badges de statut) */
+  --color-status-success-text: #1B5E3A;
+  --color-status-success-bg: #EBF5EF;
+  --color-status-success-border: #B8DEC7;
+
+  --color-status-warning-text: #85520B;
+  --color-status-warning-bg: #FCF4E6;
+  --color-status-warning-border: #E8CFA2;
+
+  --color-status-danger-text: #962722;
+  --color-status-danger-bg: #FCECEC;
+  --color-status-danger-border: #E8B8B5;
+
+  --color-status-neutral-text: #454440;
+  --color-status-neutral-bg: #EFECE6;
+  --color-status-neutral-border: #D1CDC4;
+}
