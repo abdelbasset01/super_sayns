@@ -7,6 +7,10 @@ export default function CalendarFilterBar({
   buildings,
   entities,
   rooms,
+  isRectorat = false,
+  faculties = [],
+  facultyId = '',
+  onFacultyChange,
   buildingId,
   onBuildingChange,
   roomId,
@@ -39,6 +43,7 @@ export default function CalendarFilterBar({
   }, [rooms, buildingId, roomSearch])
 
   const activeFiltersCount =
+    (facultyId ? 1 : 0) +
     (buildingId ? 1 : 0) +
     (roomId ? 1 : 0) +
     (entityId ? 1 : 0) +
@@ -75,6 +80,27 @@ export default function CalendarFilterBar({
         } space-y-3 md:mt-0 md:block`}
       >
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          {isRectorat && (
+            <FormField label="Faculté" htmlFor="cal-faculty">
+              <SelectInput
+                id="cal-faculty"
+                value={facultyId}
+                onChange={(e) => {
+                  onFacultyChange?.(e.target.value)
+                  onBuildingChange('')
+                  onRoomChange('')
+                }}
+              >
+                <option value="">Toutes les facultés</option>
+                {faculties.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </SelectInput>
+            </FormField>
+          )}
+
           <FormField label="Bâtiment" htmlFor="cal-building">
             <SelectInput
               id="cal-building"

@@ -206,21 +206,35 @@ export default function LoginPage() {
                       onClick={() => handleFillDemo('chef_departement')}
                       className="text-xs font-medium text-[var(--color-primary)] underline"
                     >
-                      Compte de démonstration (Chef de département)
+                      Compte démo (Chef – Sciences)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleFillDemo('chef_medecine')}
+                      className="text-xs font-medium text-[var(--color-primary)] underline"
+                    >
+                      Compte démo (Chef – Médecine)
                     </button>
                     <button
                       type="button"
                       onClick={() => handleFillDemo('faculte')}
                       className="text-xs font-medium text-[var(--color-primary)] underline"
                     >
-                      Compte de démonstration (Doyen de la faculté)
+                      Compte démo (Doyen – Sciences)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleFillDemo('doyen_medecine')}
+                      className="text-xs font-medium text-[var(--color-primary)] underline"
+                    >
+                      Compte démo (Doyen – Médecine)
                     </button>
                     <button
                       type="button"
                       onClick={() => handleFillDemo('rectorat')}
                       className="text-xs font-medium text-[var(--color-primary)] underline"
                     >
-                      Compte de démonstration (Rectorat)
+                      Compte démo (Rectorat)
                     </button>
                   </div>
                 ) : (

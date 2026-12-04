@@ -2,6 +2,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { GuestOnly, RequireAuth, RoleRoute } from './components/auth/RouteGuards'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import AppLayout from './layouts/AppLayout'
+import ApiIntegrationsPage from './pages/ApiIntegrationsPage'
 import ArbitragesPage from './pages/ArbitragesPage'
 import CalendarPage from './pages/CalendarPage'
 import DashboardPage from './pages/DashboardPage'
@@ -74,6 +75,11 @@ const ROLE_ROUTES = [
     path: 'maintenance',
     allowedRoles: ['ats', 'chef_departement', 'rectorat'],
     element: <MaintenancePage />,
+  },
+  {
+    path: 'api-integrations',
+    allowedRoles: ['ats', 'chef_departement', 'faculte', 'rectorat'],
+    element: <ApiIntegrationsPage />,
   },
   {
     path: 'regles-priorite',

@@ -42,12 +42,44 @@ export default function CalendarPage() {
   })
 
   // Valeurs de filtres
+  const [facultyId, setFacultyId] = useState('')
   const [buildingId, setBuildingId] = useState('')
   const [roomId, setRoomId] = useState('')
   const [entityId, setEntityId] = useState(defaultEntityId)
   const [searchPurpose, setSearchPurpose] = useState('')
   const [onlyMine, setOnlyMine] = useState(false)
   const [includeCancelled, setIncludeCancelled] = useState(false)
+
+  const isRectorat = user?.role === 'rectorat'
+  const faculties = useMemo(
+    () => filterMeta.entities.filter((e) => e.kind === 'faculte'),
+    [filterMeta.entities],
+  )
+  const scopedBuildings = useMemo(
+    () =>
+      facultyId
+        ? filterMeta.buildings.filter(
+            (b) => String(b.faculty_id) === String(facultyId),
+          )
+        : filterMeta.buildings,
+    [filterMeta.buildings, facultyId],
+  )
+  const scopedEntities = useMemo(
+    () =>
+      facultyId
+        ? filterMeta.entities.filter(
+            (e) =>
+              String(e.id) === String(facultyId) ||
+              String(e.parent_id) === String(facultyId),
+          )
+        : filterMeta.entities,
+    [filterMeta.entities, facultyId],
+  )
+  const scopedRooms = useMemo(() => {
+    if (!facultyId) return filterMeta.rooms
+    const bIds = new Set(scopedBuildings.map((b) => String(b.id)))
+    return filterMeta.rooms.filter((r) => bIds.has(String(r.building_id)))
+  }, [filterMeta.rooms, scopedBuildings, facultyId])
 
   // Plage visible, réservations, états
   const [visibleRange, setVisibleRange] = useState(null)
@@ -61,7 +93,7 @@ export default function CalendarPage() {
   const [selectedBooking, setSelectedBooking] = useState(null)
 
   const requestKey = visibleRange?.from
-    ? `${visibleRange.from}|${visibleRange.to}|${roomId}|${buildingId}|${entityId}|${includeCancelled}|${reloadTick}`
+    ? `${visibleRange.from}|${visibleRange.to}|${facultyId}|${roomId}|${buildingId}|${entityId}|${includeCancelled}|${reloadTick}`
     : null
 
   const loading = Boolean(requestKey && bookingsState.loadedKey !== requestKey)
@@ -97,6 +129,7 @@ export default function CalendarPage() {
       roomIds: roomId ? [Number(roomId)] : null,
       buildingId: buildingId ? Number(buildingId) : null,
       entityId: entityId ? Number(entityId) : null,
+      facultyId: facultyId ? Number(facultyId) : null,
       includeCancelled,
     })
       .then((rows) => {
@@ -118,6 +151,7 @@ export default function CalendarPage() {
   }, [
     requestKey,
     visibleRange,
+    facultyId,
     roomId,
     buildingId,
     entityId,
@@ -179,6 +213,7 @@ export default function CalendarPage() {
   )
 
   const handleResetFilters = () => {
+    setFacultyId('')
     setBuildingId('')
     setRoomId('')
     setEntityId(defaultEntityId)
@@ -250,9 +285,16 @@ export default function CalendarPage() {
       />
 
       <CalendarFilterBar
-        buildings={filterMeta.buildings}
-        entities={filterMeta.entities}
-        rooms={filterMeta.rooms}
+        buildings={scopedBuildings}
+        entities={scopedEntities}
+        rooms={scopedRooms}
+        isRectorat={isRectorat}
+        faculties={faculties}
+        facultyId={facultyId}
+        onFacultyChange={(val) => {
+          setFacultyId(val)
+          setEntityId('')
+        }}
         buildingId={buildingId}
         onBuildingChange={setBuildingId}
         roomId={roomId}

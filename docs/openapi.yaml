@@ -1,0 +1,207 @@
+openapi: 3.0.3
+info:
+  title: UniSpace R13 — API Disponibilité & Réservation (PUI v6.0)
+  version: 1.0.0
+  description: |
+    API REST exposée par le module R13 (Patrimoine & occupation des salles) pour les autres modules du PUI :
+    - **R2 (Emploi du temps)** : vérification de disponibilité (AP-01) et réservation de cours réguliers (AP-02)
+    - **R6 (Événements scientifiques)** : vérification et réservation d'amphithéâtres ou salles (AP-01, AP-02)
+
+    Toutes les requêtes authentifiées exigent les en-têtes `apikey` et `Authorization: Bearer <access_token>`.
+servers:
+  - url: https://{projectRef}.supabase.co
+    description: Instance Supabase R13
+    variables:
+      projectRef:
+        default: your-project-ref
+
+paths:
+  /auth/v1/token:
+    post:
+      summary: Authentification d'un client ou compte de service (JWT)
+      parameters:
+        - name: grant_type
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [password]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  example: chef_departement@demo.dz
+                password:
+                  type: string
+                  example: Demo2026!
+      responses:
+        '200':
+          description: Jeton JWT retourné (`access_token`)
+
+  /rest/v1/rpc/room_availability:
+    post:
+      summary: AP-01 — Vérifier la disponibilité des salles sur un créneau
+      description: |
+        Retourne la liste des salles correspondant aux critères avec leur statut sur le créneau :
+        `libre`, `occupe`, ou `maintenance`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                p_start:
+                  type: string
+                  format: date-time
+                  example: "2026-12-08T08:00:00+01:00"
+                p_end:
+                  type: string
+                  format: date-time
+                  example: "2026-12-08T09:30:00+01:00"
+                p_min_capacity:
+                  type: integer
+                  nullable: true
+                  example: 40
+                p_equipment:
+                  type: array
+                  items:
+                    type: string
+                  example: ["projecteur"]
+                p_building:
+                  type: integer
+                  nullable: true
+                p_type:
+                  type: string
+                  nullable: true
+                  enum: [amphi, salle_td_tp, labo, salle_reunion, visio, sport]
+                p_only_free:
+                  type: boolean
+                  default: false
+                p_faculty:
+                  type: integer
+                  nullable: true
+      responses:
+        '200':
+          description: Liste des salles et leur disponibilité
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    room_id:
+                      type: integer
+                    code:
+                      type: string
+                    building:
+                      type: string
+                    level:
+                      type: integer
+                    type:
+                      type: string
+                    capacity_nominal:
+                      type: integer
+                    capacity_max:
+                      type: integer
+                    equipment:
+                      type: array
+                      items:
+                        type: string
+                    status:
+                      type: string
+                      enum: [disponible, maintenance]
+                    availability:
+                      type: string
+                      enum: [libre, occupe, maintenance]
+
+  /rest/v1/rpc/request_booking:
+    post:
+      summary: AP-02 — Créer une réservation pour R2 (Emploi du temps) ou R6 (Événements)
+      description: |
+        Soumet une demande de réservation avec les mêmes règles métier que l'UI :
+        - Contrôle capacité maximale (`capacite`)
+        - Contrôle maintenance (`maintenance`) et équipements (`equipement`)
+        - Zéro double réservation (`btree_gist` PostgreSQL)
+        - Règles de priorité (`cours > examen > evenement > reunion > libre`) -> arbitrage automatique si prioritaire
+        - Idempotence via `p_idem` (évite les doublons si le client R2/R6 réessaie)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_room, p_start, p_end, p_purpose, p_usage, p_headcount]
+              properties:
+                p_room:
+                  type: integer
+                  example: 1
+                p_start:
+                  type: string
+                  format: date-time
+                  example: "2026-12-08T08:00:00+01:00"
+                p_end:
+                  type: string
+                  format: date-time
+                  example: "2026-12-08T09:30:00+01:00"
+                p_purpose:
+                  type: string
+                  example: "[R2] Cours Algorithmique L2"
+                p_usage:
+                  type: string
+                  enum: [cours, examen, evenement, reunion, libre]
+                  example: cours
+                p_headcount:
+                  type: integer
+                  example: 40
+                p_equipment:
+                  type: array
+                  items:
+                    type: string
+                  example: ["projecteur"]
+                p_idem:
+                  type: string
+                  nullable: true
+                  example: "r2-algo-l2-20261208-0800"
+                p_source:
+                  type: string
+                  default: ui
+                  example: r2
+      responses:
+        '200':
+          description: Résultat idempotent de la demande (`confirmee`, `en_attente`, `arbitrage`, ou `refuse` avec 3 alternatives)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  booking_id:
+                    type: integer
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  alternatives:
+                    type: array
+                    items:
+                      type: object
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

@@ -11,10 +11,12 @@ import {
 } from '../components/ui/FormField'
 import PageHeader from '../components/ui/PageHeader'
 import StatusBadge from '../components/ui/StatusBadge'
+import { useAuth } from '../context/AuthContext'
 import {
   EQUIPMENT_OPTIONS_LIST,
   getSearchBuildings,
   listBuildings,
+  listEntities,
   ROOM_TYPE_OPTIONS,
   roomAvailability,
 } from '../lib/api'
@@ -43,7 +45,11 @@ const TILE_STATUS_CLASSES = {
 }
 
 export default function RoomsPage() {
+  const { user } = useAuth()
+  const isRectorat = user?.role === 'rectorat'
   const [buildings, setBuildings] = useState(() => getSearchBuildings())
+  const [faculties, setFaculties] = useState([])
+  const [facultyId, setFacultyId] = useState('')
 
   // Filtres
   const [date, setDate] = useState(getDefaultDate)
@@ -69,10 +75,27 @@ export default function RoomsPage() {
         }
       })
       .catch(() => {})
+    if (isRectorat) {
+      listEntities()
+        .then((rows) => {
+          if (active) {
+            setFaculties(rows.filter((e) => e.kind === 'faculte'))
+          }
+        })
+        .catch(() => {})
+    }
     return () => {
       active = false
     }
-  }, [])
+  }, [isRectorat])
+
+  const visibleBuildings = useMemo(
+    () =>
+      facultyId
+        ? buildings.filter((b) => String(b.faculty_id) === String(facultyId))
+        : buildings,
+    [buildings, facultyId],
+  )
   const [rooms, setRooms] = useState([])
   const [loading, setLoading] = useState(true)
   const [searchError, setSearchError] = useState('')
@@ -107,6 +130,7 @@ export default function RoomsPage() {
         buildingId ? Number(buildingId) : null,
         roomType || null,
         onlyFree,
+        facultyId ? Number(facultyId) : null,
       )
       setRooms(rows)
     } catch (err) {
@@ -125,6 +149,7 @@ export default function RoomsPage() {
     buildingId,
     roomType,
     onlyFree,
+    facultyId,
     timeInvalid,
   ])
 
@@ -384,6 +409,26 @@ export default function RoomsPage() {
             </SelectInput>
           </FormField>
 
+          {isRectorat && (
+            <FormField label="Faculté" htmlFor="filter-faculty">
+              <SelectInput
+                id="filter-faculty"
+                value={facultyId}
+                onChange={(e) => {
+                  setFacultyId(e.target.value)
+                  setBuildingId('')
+                }}
+              >
+                <option value="">Toutes les facultés</option>
+                {faculties.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </SelectInput>
+            </FormField>
+          )}
+
           <FormField label="Bâtiment" htmlFor="filter-building">
             <SelectInput
               id="filter-building"
@@ -391,7 +436,7 @@ export default function RoomsPage() {
               onChange={(e) => setBuildingId(e.target.value)}
             >
               <option value="">Tous les bâtiments</option>
-              {buildings.map((b) => (
+              {visibleBuildings.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
                 </option>

@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Plug,
   Scale,
   Search,
   SlidersHorizontal,
@@ -37,6 +38,7 @@ const ICON_MAP = {
   Scale,
   Wrench,
   SlidersHorizontal,
+  Plug,
 }
 
 export default function AppLayout() {
@@ -219,11 +221,16 @@ export default function AppLayout() {
               )}
             </Link>
 
-            {/* Nom et rôle de l'utilisateur */}
+            {/* Nom, faculté et rôle de l'utilisateur */}
             <div className="hidden border-l border-[var(--color-border)] pl-3 text-left sm:block">
               <p className="text-xs font-medium leading-tight text-[var(--color-text-primary)]">
                 {user?.full_name}
               </p>
+              {user?.faculty_name && (
+                <p className="text-[11px] font-medium leading-tight text-[var(--color-primary)]">
+                  {user.faculty_name}
+                </p>
+              )}
               <p className="text-[11px] leading-tight text-[var(--color-text-secondary)]">
                 {ROLE_LABELS[user?.role] || user?.role}
               </p>

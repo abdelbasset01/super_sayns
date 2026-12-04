@@ -70,6 +70,7 @@ export const ROLE_NAVIGATION = {
     { path: '/calendrier', label: 'Calendrier', icon: 'CalendarDays' },
     { path: '/maintenance', label: 'Pannes & Maintenance', icon: 'Wrench' },
     { path: '/signaler-panne', label: 'Signaler une panne', icon: 'AlertTriangle' },
+    { path: '/api-integrations', label: 'API R2 / R6', icon: 'Plug' },
     { path: '/notifications', label: 'Notifications', icon: 'Bell' },
   ],
   ats: [
@@ -79,6 +80,7 @@ export const ROLE_NAVIGATION = {
     { path: '/salles', label: 'Salles', icon: 'Building2' },
     { path: '/calendrier', label: 'Calendrier', icon: 'CalendarDays' },
     { path: '/maintenance', label: 'Pannes & Maintenance', icon: 'Wrench' },
+    { path: '/api-integrations', label: 'API R2 / R6', icon: 'Plug' },
     { path: '/notifications', label: 'Notifications', icon: 'Bell' },
   ],
   faculte: [
@@ -87,6 +89,7 @@ export const ROLE_NAVIGATION = {
     { path: '/arbitrages', label: 'Arbitrages', icon: 'Scale' },
     { path: '/salles', label: 'Salles', icon: 'Building2' },
     { path: '/calendrier', label: 'Calendrier', icon: 'CalendarDays' },
+    { path: '/api-integrations', label: 'API R2 / R6', icon: 'Plug' },
     { path: '/notifications', label: 'Notifications', icon: 'Bell' },
   ],
   rectorat: [
@@ -97,6 +100,7 @@ export const ROLE_NAVIGATION = {
     { path: '/regles-priorite', label: 'Règles de priorité', icon: 'SlidersHorizontal' },
     { path: '/maintenance', label: 'Pannes & Maintenance', icon: 'Wrench' },
     { path: '/signaler-panne', label: 'Signaler une panne', icon: 'AlertTriangle' },
+    { path: '/api-integrations', label: 'API R2 / R6', icon: 'Plug' },
     { path: '/notifications', label: 'Notifications', icon: 'Bell' },
   ],
 }
@@ -184,7 +188,9 @@ export function getDemoCredentials(entryGroupId, adminRole = 'chef_departement')
     enseignant: 'enseignant@demo.dz',
     ats: 'ats@demo.dz',
     chef_departement: 'chef_departement@demo.dz',
+    chef_medecine: 'chef.medecine@demo.dz',
     faculte: 'doyen@demo.dz',
+    doyen_medecine: 'doyen.medecine@demo.dz',
     rectorat: 'rectorat@demo.dz',
   }
   const demoPassword = import.meta.env.VITE_DEMO_PASSWORD || 'Demo2026!'
@@ -199,7 +205,7 @@ export async function fetchUserProfile(sessionUser) {
 
   const { data: profile, error } = await supabase
     .from('profiles')
-    .select('id, role, entity_id, full_name, entities(name)')
+    .select('id, role, entity_id, full_name, entities(id, name, kind, parent_id)')
     .eq('id', sessionUser.id)
     .maybeSingle()
 
@@ -228,14 +234,30 @@ export async function fetchUserProfile(sessionUser) {
     }
   }
 
+  let facultyName = ''
+  const ent = profile.entities
+  if (ent?.kind === 'faculte') {
+    facultyName = ent.name
+  } else if (ent?.parent_id) {
+    const { data: parentEnt } = await supabase
+      .from('entities')
+      .select('name')
+      .eq('id', ent.parent_id)
+      .maybeSingle()
+    facultyName = parentEnt?.name || ent.name || ''
+  } else if (ent?.name) {
+    facultyName = ent.name
+  }
+
   return {
     id: sessionUser.id,
     email: sessionUser.email,
     role: profile.role,
     entity_id: profile.entity_id,
     full_name: profile.full_name,
-    department: profile.entities?.name || 'Université Badji Mokhtar – Annaba',
+    department: ent?.name || 'Université Badji Mokhtar – Annaba',
     specializations,
+    faculty_name: facultyName,
   }
 }
 
@@ -440,6 +462,7 @@ export async function roomAvailability(
   building = null,
   type = null,
   only_free = false,
+  faculty = null,
 ) {
   await requireSession()
 
@@ -451,6 +474,7 @@ export async function roomAvailability(
     p_building: building ? Number(building) : null,
     p_type: type || null,
     p_only_free: Boolean(only_free),
+    p_faculty: faculty ? Number(faculty) : null,
   })
 
   if (error) {
@@ -961,11 +985,11 @@ export async function listCalendarFilters() {
 
   const [{ data: buildings, error: bErr }, { data: entities, error: eErr }, { data: rooms, error: rErr }] =
     await Promise.all([
-      supabase.from('buildings').select('id, name, entity_id').order('name'),
-      supabase.from('entities').select('id, name, kind').order('name'),
+      supabase.from('buildings').select('id, name, entity_id, faculty_id').order('name'),
+      supabase.from('entities').select('id, name, kind, parent_id').order('name'),
       supabase
         .from('rooms')
-        .select('id, code, building_id, entity_id, level, type, status, buildings(name), entities(name)')
+        .select('id, code, building_id, entity_id, level, type, status, buildings(name, faculty_id), entities(name)')
         .order('code'),
     ])
 
@@ -996,6 +1020,7 @@ export async function getCalendarBookings({
   roomIds = null,
   buildingId = null,
   entityId = null,
+  facultyId = null,
   includeCancelled = false,
 }) {
   await requireSession()
@@ -1007,7 +1032,7 @@ export async function getCalendarBookings({
   let query = supabase
     .from('bookings')
     .select(
-      'id, room_id, requester_id, start_at, end_at, purpose, usage, headcount, status, flagged, flag_reason, decision_reason, created_at, rooms!inner(id, code, building_id, entity_id, level, buildings(name), entities(name)), profiles!bookings_requester_id_fkey(full_name)',
+      'id, room_id, requester_id, start_at, end_at, purpose, usage, headcount, status, flagged, flag_reason, decision_reason, created_at, rooms!inner(id, code, building_id, entity_id, level, buildings!inner(name, faculty_id), entities(name)), profiles!bookings_requester_id_fkey(full_name)',
     )
     .in('status', statuses)
     .lt('start_at', to)
@@ -1022,6 +1047,9 @@ export async function getCalendarBookings({
   }
   if (entityId) {
     query = query.eq('rooms.entity_id', Number(entityId))
+  }
+  if (facultyId) {
+    query = query.eq('rooms.buildings.faculty_id', Number(facultyId))
   }
 
   const { data, error } = await query
@@ -1132,7 +1160,7 @@ export async function listEntities() {
 
   const { data, error } = await supabase
     .from('entities')
-    .select('id, name, kind')
+    .select('id, name, kind, parent_id')
     .order('name')
 
   if (error) {
@@ -1269,7 +1297,7 @@ export async function listBuildings() {
 
   const { data, error } = await supabase
     .from('buildings')
-    .select('id, name')
+    .select('id, name, faculty_id')
     .order('name')
 
   if (error || !data || data.length === 0) {
