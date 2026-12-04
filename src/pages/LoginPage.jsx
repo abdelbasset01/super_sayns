@@ -59,10 +59,10 @@ export default function LoginPage() {
     <div className="flex min-h-screen flex-col justify-center bg-[var(--color-bg-app)] px-3 py-8 sm:px-6">
       <div className="mx-auto w-full max-w-md rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 sm:p-6">
         {/* En-tête institutionnel */}
-        <div className="flex items-center gap-3 border-b border-[var(--color-border)] pb-4">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-1.5">
+        <div className="flex items-center gap-3 border-b-2 border-[var(--color-accent)] pb-4">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-0.5">
             <img
-              src={BRAND_CONFIG.logoPath}
+              src="/logo.png"
               alt={BRAND_CONFIG.universityName}
               className="h-full w-full object-contain"
             />

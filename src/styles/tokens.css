@@ -1,51 +1,52 @@
 /*
- * UniSpace R13 — Design Tokens (Identité institutionnelle)
- * Pour changer la couleur principale du logo, modifiez uniquement --color-primary ci-dessous.
+ * UniSpace R13 — Design Tokens (Identité Université Badji Mokhtar – Annaba)
  */
 
 :root {
-  --color-primary: #1F3A5F;
+  --color-primary: #1F6B3F;
+  --color-primary-dark: #17522F;
+  --color-primary-soft: #E8F1EB;
+  --color-accent: #B3261E;
 
   /* Dérivés automatiques depuis --color-primary */
-  --color-primary-hover: color-mix(in srgb, var(--color-primary) 86%, black);
+  --color-primary-hover: var(--color-primary-dark);
   --color-primary-active: color-mix(in srgb, var(--color-primary) 78%, white 22%);
-  --color-primary-soft: color-mix(in srgb, var(--color-primary) 10%, white);
   --color-primary-border: color-mix(in srgb, var(--color-primary) 30%, white);
 
   /* Surfaces et arrière-plans */
-  --color-bg-app: #F6F5F2;
+  --color-bg-app: #F7F9F7;
   --color-bg-surface: #FFFFFF;
-  --color-bg-subtle: #EFEDE8;
-  --color-bg-hover: #F2F0EB;
+  --color-bg-subtle: #EFF3EF;
+  --color-bg-hover: #EBF0EB;
 
   /* Typographie et bordures */
   --color-text-primary: #1A1A1A;
-  --color-text-secondary: #4E4D49;
-  --color-text-muted: #6E6C66;
-  --color-border: #D9D6CF;
-  --color-border-strong: #BDB8AE;
+  --color-text-secondary: #55605A;
+  --color-text-muted: #5F6B64;
+  --color-border: #D8DED8;
+  --color-border-strong: #BFC8BF;
 
-  /* Barre latérale (basée sur --color-primary) */
+  /* Barre latérale (basée sur --color-primary et --color-primary-dark) */
   --color-sidebar-bg: var(--color-primary);
-  --color-sidebar-surface: color-mix(in srgb, var(--color-primary) 80%, black);
+  --color-sidebar-surface: var(--color-primary-dark);
   --color-sidebar-border: color-mix(in srgb, var(--color-primary) 75%, white 25%);
-  --color-sidebar-text: #F2F4F7;
-  --color-sidebar-muted: #C6D1DE;
+  --color-sidebar-text: #F2F6F3;
+  --color-sidebar-muted: #D2E0D6;
 
-  /* Statuts sémantiques (réservés uniquement aux badges de statut) */
-  --color-status-success-text: #1B5E3A;
-  --color-status-success-bg: #EBF5EF;
-  --color-status-success-border: #B8DEC7;
+  /* Statuts sémantiques (distincts de la marque) */
+  --color-status-success-text: #14532D;
+  --color-status-success-bg: #E8F4EC;
+  --color-status-success-border: #B4D8C1;
 
-  --color-status-warning-text: #85520B;
+  --color-status-warning-text: #7C4A08;
   --color-status-warning-bg: #FCF4E6;
   --color-status-warning-border: #E8CFA2;
 
-  --color-status-danger-text: #962722;
+  --color-status-danger-text: #8F1D18;
   --color-status-danger-bg: #FCECEC;
   --color-status-danger-border: #E8B8B5;
 
-  --color-status-neutral-text: #454440;
-  --color-status-neutral-bg: #EFECE6;
-  --color-status-neutral-border: #D1CDC4;
+  --color-status-neutral-text: #3F4541;
+  --color-status-neutral-bg: #EEF0EE;
+  --color-status-neutral-border: #CED4CE;
 }

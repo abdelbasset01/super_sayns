@@ -68,11 +68,11 @@ export default function AppLayout() {
   const renderSidebar = (isMobile = false) => (
     <div className="flex h-full flex-col bg-[var(--color-sidebar-bg)] text-[var(--color-sidebar-text)]">
       {/* En-tête de la barre latérale */}
-      <div className="flex items-start justify-between gap-2 border-b border-[var(--color-sidebar-border)] px-3.5 py-3.5">
+      <div className="flex items-start justify-between gap-2 border-b-2 border-[var(--color-accent)] px-3.5 py-3.5">
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-[var(--color-border)] bg-white p-1">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-[var(--color-border)] bg-white p-0.5">
             <img
-              src={BRAND_CONFIG.logoPath}
+              src="/logo.png"
               alt={BRAND_CONFIG.universityName}
               className="h-full w-full object-contain"
             />
@@ -112,21 +112,31 @@ export default function AppLayout() {
               end={item.path === '/'}
               onClick={() => isMobile && setMobileMenuPath(null)}
               className={({ isActive }) =>
-                `flex items-center justify-between gap-2 rounded px-2.5 py-2 text-[13px] font-medium transition-colors ${
+                `relative flex items-center justify-between gap-2 rounded px-2.5 py-2 text-[13px] font-medium transition-colors ${
                   isActive
                     ? 'bg-[var(--color-sidebar-surface)] text-white'
                     : 'text-[var(--color-sidebar-text)] hover:bg-[var(--color-sidebar-surface)]/70 hover:text-white'
                 }`
               }
             >
-              <span className="flex min-w-0 items-center gap-2.5">
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="truncate">{item.label}</span>
-              </span>
-              {item.path === '/notifications' && unreadCount > 0 && (
-                <span className="rounded border border-[var(--color-sidebar-border)] bg-[var(--color-sidebar-surface)] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-white">
-                  {unreadCount}
-                </span>
+              {({ isActive }) => (
+                <>
+                  {isActive && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-r bg-[var(--color-accent)]"
+                    />
+                  )}
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {item.path === '/notifications' && unreadCount > 0 && (
+                    <span className="rounded bg-[var(--color-accent)] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-white">
+                      {unreadCount}
+                    </span>
+                  )}
+                </>
               )}
             </NavLink>
           )
@@ -197,7 +207,7 @@ export default function AppLayout() {
             >
               <Bell className="h-4 w-4" aria-hidden="true" />
               {unreadCount > 0 && (
-                <span className="rounded bg-[var(--color-primary)] px-1.5 py-0.5 text-[10px] font-semibold leading-none tabular-nums text-white">
+                <span className="rounded bg-[var(--color-accent)] px-1.5 py-0.5 text-[10px] font-semibold leading-none tabular-nums text-white">
                   {unreadCount}
                 </span>
               )}

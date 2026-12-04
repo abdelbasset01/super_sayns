@@ -835,3 +835,104 @@ export async function getAtsBreakdownDetail(ticketId) {
   if (error || !data) return null
   return data
 }
+
+
+export async function listCalendarFilters() {
+  const session = await requireSession()
+  if (!session) {
+    throw new Error('Session expirée, veuillez vous reconnecter')
+  }
+
+  const [{ data: buildings, error: bErr }, { data: entities, error: eErr }, { data: rooms, error: rErr }] =
+    await Promise.all([
+      supabase.from('buildings').select('id, name, entity_id').order('name'),
+      supabase.from('entities').select('id, name, kind').order('name'),
+      supabase
+        .from('rooms')
+        .select('id, code, building_id, entity_id, level, type, status, buildings(name), entities(name)')
+        .order('code'),
+    ])
+
+  if (bErr) throw new Error(`Impossible de charger les bâtiments : ${bErr.message}`)
+  if (eErr) throw new Error(`Impossible de charger les entités : ${eErr.message}`)
+  if (rErr) throw new Error(`Impossible de charger les salles : ${rErr.message}`)
+
+  return {
+    buildings: buildings || [],
+    entities: entities || [],
+    rooms: (rooms || []).map((r) => ({
+      id: r.id,
+      code: r.code,
+      building_id: r.building_id,
+      building_name: r.buildings?.name || '',
+      entity_id: r.entity_id,
+      entity_name: r.entities?.name || '',
+      level: r.level,
+      type: r.type,
+      status: r.status,
+    })),
+  }
+}
+
+export async function getCalendarBookings({
+  from,
+  to,
+  roomIds = null,
+  buildingId = null,
+  entityId = null,
+  includeCancelled = false,
+}) {
+  await requireSession()
+
+  const statuses = includeCancelled
+    ? ['en_attente', 'confirmee', 'arbitrage', 'refusee', 'annulee']
+    : ['en_attente', 'confirmee', 'arbitrage']
+
+  let query = supabase
+    .from('bookings')
+    .select(
+      'id, room_id, requester_id, start_at, end_at, purpose, usage, headcount, status, flagged, flag_reason, decision_reason, created_at, rooms!inner(id, code, building_id, entity_id, level, buildings(name), entities(name)), profiles!bookings_requester_id_fkey(full_name)',
+    )
+    .in('status', statuses)
+    .lt('start_at', to)
+    .gt('end_at', from)
+    .order('start_at', { ascending: true })
+
+  if (Array.isArray(roomIds) && roomIds.length > 0) {
+    query = query.in('room_id', roomIds.map(Number))
+  }
+  if (buildingId) {
+    query = query.eq('rooms.building_id', Number(buildingId))
+  }
+  if (entityId) {
+    query = query.eq('rooms.entity_id', Number(entityId))
+  }
+
+  const { data, error } = await query
+  if (error) {
+    throw new Error(`Impossible de charger le calendrier : ${error.message}`)
+  }
+
+  return (data || []).map((row) => ({
+    id: row.id,
+    room_id: row.room_id,
+    room_code: row.rooms?.code || `#${row.room_id}`,
+    building_id: row.rooms?.building_id || null,
+    building_name: row.rooms?.buildings?.name || 'Campus',
+    entity_id: row.rooms?.entity_id || null,
+    entity_name: row.rooms?.entities?.name || '',
+    floor: row.rooms?.level === 0 ? 'RDC' : `Niveau ${row.rooms?.level ?? ''}`,
+    requester_id: row.requester_id,
+    requester_name: row.profiles?.full_name || 'Utilisateur',
+    start_at: row.start_at,
+    end_at: row.end_at,
+    purpose: row.purpose || '',
+    usage: row.usage,
+    headcount: row.headcount,
+    status: row.status,
+    flagged: Boolean(row.flagged),
+    flag_reason: row.flag_reason || '',
+    decision_reason: row.decision_reason || '',
+    created_at: row.created_at,
+  }))
+}

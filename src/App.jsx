@@ -2,6 +2,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { GuestOnly, RequireAuth, RoleRoute } from './components/auth/RouteGuards'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import AppLayout from './layouts/AppLayout'
+import CalendarPage from './pages/CalendarPage'
 import DashboardPage from './pages/DashboardPage'
 import LoginPage from './pages/LoginPage'
 import MaintenancePage from './pages/MaintenancePage'
@@ -12,7 +13,6 @@ import NotificationsPage from './pages/NotificationsPage'
 import ReportBreakdownPage from './pages/ReportBreakdownPage'
 import RequestsPage from './pages/RequestsPage'
 import RoomsPage from './pages/RoomsPage'
-import TimetablePage from './pages/TimetablePage'
 
 const ROLE_ROUTES = [
   {
@@ -32,8 +32,8 @@ const ROLE_ROUTES = [
   },
   {
     path: 'calendrier',
-    allowedRoles: ['enseignant', 'chef_departement', 'rectorat'],
-    element: <TimetablePage />,
+    allowedRoles: ['enseignant', 'chef_departement', 'ats', 'rectorat'],
+    element: <CalendarPage />,
   },
   {
     path: 'affectation-cours',

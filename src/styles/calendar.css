@@ -1,0 +1,124 @@
+/* Styles sobres FullCalendar intégrés à la charte UniSpace R13 */
+.unispace-calendar .fc {
+  font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  font-size: 12px;
+  color: var(--color-text-primary);
+  --fc-border-color: var(--color-border);
+  --fc-page-bg-color: var(--color-bg-surface);
+  --fc-neutral-bg-color: var(--color-bg-subtle);
+  --fc-today-bg-color: color-mix(in srgb, var(--color-primary-soft) 55%, white);
+  --fc-now-indicator-color: var(--color-accent);
+  --fc-button-bg-color: var(--color-bg-surface);
+  --fc-button-border-color: var(--color-border);
+  --fc-button-text-color: var(--color-text-primary);
+  --fc-button-hover-bg-color: var(--color-bg-hover);
+  --fc-button-hover-border-color: var(--color-border-strong);
+  --fc-button-active-bg-color: var(--color-primary);
+  --fc-button-active-border-color: var(--color-primary);
+}
+
+.unispace-calendar .fc .fc-toolbar {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.unispace-calendar .fc .fc-toolbar-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.unispace-calendar .fc .fc-button {
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: 4px;
+  box-shadow: none !important;
+  text-transform: none;
+}
+
+.unispace-calendar .fc .fc-button-primary:not(:disabled).fc-button-active,
+.unispace-calendar .fc .fc-button-primary:not(:disabled):active {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #ffffff;
+}
+
+.unispace-calendar .fc .fc-col-header-cell {
+  background-color: var(--color-bg-subtle);
+  font-weight: 600;
+  padding: 6px 4px;
+}
+
+.unispace-calendar .fc .fc-timegrid-slot-label-cushion,
+.unispace-calendar .fc .fc-list-event-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.unispace-calendar .fc .fc-event {
+  border-radius: 4px;
+  box-shadow: none !important;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+
+/* 5 teintes distinctes par type d'usage (lisibles sur fond clair, pas uniquement vert/rouge) */
+.unispace-calendar .fc-event.fc-usage-cours {
+  background-color: #E8F1EB;
+  border-color: #1F6B3F;
+  color: #14532D;
+}
+
+.unispace-calendar .fc-event.fc-usage-examen {
+  background-color: #FCECEC;
+  border-color: #B3261E;
+  color: #8F1D18;
+}
+
+.unispace-calendar .fc-event.fc-usage-evenement {
+  background-color: #EBF0F8;
+  border-color: #2E589E;
+  color: #1E3A6D;
+}
+
+.unispace-calendar .fc-event.fc-usage-reunion {
+  background-color: #FCF4E6;
+  border-color: #B87314;
+  color: #7C4A08;
+}
+
+.unispace-calendar .fc-event.fc-usage-libre {
+  background-color: #EEF1F0;
+  border-color: #6B7570;
+  color: #3B4440;
+}
+
+/* Styles de bordure par statut */
+.unispace-calendar .fc-event.fc-status-confirmee {
+  border-style: solid !important;
+  border-width: 1.5px !important;
+}
+
+.unispace-calendar .fc-event.fc-status-en_attente {
+  border-style: dashed !important;
+  border-width: 1.5px !important;
+}
+
+.unispace-calendar .fc-event.fc-status-arbitrage {
+  border-style: dotted !important;
+  border-width: 2px !important;
+}
+
+.unispace-calendar .fc-event.fc-status-annulee,
+.unispace-calendar .fc-event.fc-status-refusee {
+  border-style: solid !important;
+  border-width: 1px !important;
+  opacity: 0.6;
+}
+
+@media (max-width: 640px) {
+  .unispace-calendar .fc .fc-toolbar-title {
+    font-size: 14px;
+  }
+}
