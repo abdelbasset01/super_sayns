@@ -838,7 +838,7 @@ export async function getMyBreakdownReports(user) {
   const { data, error } = await supabase
     .from('tickets')
     .select(
-      'id, number, room_id, category_id, assigned_fixer_id, description, urgency, priority_rank, due_at, safety_hazard, provider, quote, planned_start, planned_end, photo_paths, status, progress, created_at, rooms(code, level, buildings(name)), maintenance_categories(name_fr), fixers(full_name), ticket_events(id, status, progress, note, created_at)',
+      'id, number, room_id, category_id, assigned_fixer_id, description, urgency, priority_rank, due_at, safety_hazard, provider, quote, final_cost, planned_start, planned_end, photo_paths, status, progress, created_at, rooms(code, level, buildings(name)), maintenance_categories(name_fr), fixers(full_name), ticket_events(id, status, progress, note, created_at)',
     )
     .eq('reporter_id', session.user.id)
     .order('created_at', { ascending: false })
@@ -875,6 +875,7 @@ export async function getMyBreakdownReports(user) {
     assigned_fixer_name: t.fixers?.full_name || null,
     provider: t.provider || null,
     quote: t.quote ?? null,
+    final_cost: t.final_cost ?? null,
     planned_start: t.planned_start || null,
     planned_end: t.planned_end || null,
     description: t.description,
@@ -962,6 +963,41 @@ export async function planIntervention(
   if (error) {
     throw new Error(
       `Impossible de planifier l’intervention : ${error.message}`,
+    )
+  }
+  return data
+}
+
+export async function updateTicketProgress(
+  ticketId,
+  { progress, status = null, note = null, finalCost = null },
+) {
+  await requireSession()
+  const numericProgress = Number(progress)
+  if (Number.isNaN(numericProgress) || numericProgress < 0 || numericProgress > 100) {
+    throw new Error('La progression doit être comprise entre 0 et 100 %.')
+  }
+  const numericFinalCost =
+    finalCost === null || finalCost === undefined || String(finalCost).trim() === ''
+      ? null
+      : Number(finalCost)
+  if (
+    numericFinalCost !== null &&
+    (Number.isNaN(numericFinalCost) || numericFinalCost < 0)
+  ) {
+    throw new Error('Le coût final doit être un montant positif ou nul.')
+  }
+
+  const { data, error } = await supabase.rpc('update_ticket', {
+    p_ticket: Number(ticketId),
+    p_progress: numericProgress,
+    p_note: note?.trim() || null,
+    p_status: status || null,
+    p_final_cost: numericFinalCost,
+  })
+  if (error) {
+    throw new Error(
+      `Impossible de mettre à jour l’avancement : ${error.message}`,
     )
   }
   return data
