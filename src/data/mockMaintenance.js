@@ -14,16 +14,23 @@ export const URGENCY_META = {
   Faible: { tone: 'neutral' },
 }
 
+const NOW = Date.now()
+const hoursFromNow = (h) => new Date(NOW + h * 3600 * 1000).toISOString()
+
 export const INITIAL_TICKETS = [
   {
     id: 'MNT-2026-041',
     roomCode: 'A-204',
     roomName: 'Salle TD A-204',
     building: 'Bâtiment A — Sciences',
+    categoryCode: 'hvac',
     title: 'Panne complète du bloc de climatisation',
     description:
       'Température élevée signalée pendant le TD de 10h, disjonction répétée du module mural.',
     urgency: 'Haute',
+    priority_rank: 4,
+    due_at: hoursFromNow(12),
+    created_at: hoursFromNow(-12),
     status: 'Planifié',
     progress: 50,
     reporter: 'Rami Zitouni (Étudiant)',
@@ -38,10 +45,14 @@ export const INITIAL_TICKETS = [
     roomCode: 'LAB-B203',
     roomName: 'Labo Électronique Embarquée',
     building: 'Bâtiment B — Ingénierie',
+    categoryCode: 'electrical',
     title: 'Défaut alimentation tableau secondaire',
     description:
       'Coupure de la ligne de paillasses côté fenêtre lors de la mise sous tension des oscilloscopes.',
     urgency: 'Critique',
+    priority_rank: 1,
+    due_at: hoursFromNow(-2),
+    created_at: hoursFromNow(-20),
     status: 'En cours',
     progress: 70,
     reporter: 'Dr. Mehdi Khelifi',
@@ -56,10 +67,14 @@ export const INITIAL_TICKETS = [
     roomCode: 'AMPHI-A1',
     roomName: 'Amphithéâtre Ibn Khaldoun',
     building: 'Bâtiment A — Sciences',
+    categoryCode: 'audiovisual',
     title: 'Micro sans fil n°2 sans signal',
     description:
       'Le micro pupitre fonctionne normalement mais le micro HF présente des coupures intermittentes.',
     urgency: 'Normale',
+    priority_rank: 6,
+    due_at: hoursFromNow(24),
+    created_at: hoursFromNow(-48),
     status: 'Qualifié',
     progress: 30,
     reporter: 'Dr. Salma Benali',
@@ -74,10 +89,14 @@ export const INITIAL_TICKETS = [
     roomCode: 'VISIO-C102',
     roomName: 'Salle Visioconférence C102',
     building: 'Bâtiment C — Conférences & Labos',
-    title: 'Calibrage caméra grand-angle',
+    categoryCode: 'carpentry_glazing',
+    title: 'Calibrage porte vitrée et mobilier',
     description:
-      'Léger décalage du préréglage de cadrage salle lors des soutenances hybrides.',
-    urgency: 'Basse',
+      'Léger jeu sur la charnière de la porte et deux chaises à resserrer.',
+    urgency: 'Faible',
+    priority_rank: 8,
+    due_at: hoursFromNow(120),
+    created_at: hoursFromNow(-48),
     status: 'Signalé',
     progress: 15,
     reporter: 'Service ATS',
@@ -92,10 +111,14 @@ export const INITIAL_TICKETS = [
     roomCode: 'B-101',
     roomName: 'Salle TD B-101',
     building: 'Bâtiment B — Ingénierie',
+    categoryCode: 'audiovisual',
     title: 'Remplacement lampe vidéoprojecteur',
     description:
       'Luminosité faible constatée, remplacement préventif effectué et testé avec succès.',
     urgency: 'Normale',
+    priority_rank: 6,
+    due_at: hoursFromNow(-48),
+    created_at: hoursFromNow(-120),
     status: 'Clôturé',
     progress: 100,
     reporter: 'Pr. Amine Toumi',

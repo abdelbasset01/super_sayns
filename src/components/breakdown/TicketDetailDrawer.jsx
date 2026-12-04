@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
-import { X } from 'lucide-react'
+import { CalendarClock, X } from 'lucide-react'
 import Button from '../ui/Button'
 import StatusBadge from '../ui/StatusBadge'
 import { useAuth } from '../../context/AuthContext'
-import { overrideTicketUrgency } from '../../lib/api'
+import { overrideTicketUrgency, planIntervention } from '../../lib/api'
 import {
   URGENCY_LABELS,
   dueState,
   formatDueAt,
+  isClosedTicketStatus,
   normalizeUrgencyCode,
   urgencyLabel as toUrgencyLabel,
   urgencyTone,
@@ -45,15 +46,217 @@ function formatDateLabel(value) {
   })
 }
 
+function toDatetimeLocalValue(iso, fallbackHoursFromNow = 0) {
+  const d = iso ? new Date(iso) : new Date(Date.now() + fallbackHoursFromNow * 3600 * 1000)
+  if (Number.isNaN(d.getTime())) return ''
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+function InterventionScheduleForm({ ticket, ticketId, onPlanned }) {
+  const existingProvider = ticket.provider || ''
+  const isInternalDefault =
+    !existingProvider ||
+    existingProvider.toLowerCase().includes('interne')
+
+  const [startAt, setStartAt] = useState(() =>
+    toDatetimeLocalValue(ticket.planned_start, 24),
+  )
+  const [endAt, setEndAt] = useState(() =>
+    toDatetimeLocalValue(ticket.planned_end, 26),
+  )
+  const [providerKind, setProviderKind] = useState(
+    isInternalDefault ? 'interne' : 'externe',
+  )
+  const [providerName, setProviderName] = useState(
+    existingProvider || 'Maintenance interne ATS',
+  )
+  const [quote, setQuote] = useState(
+    ticket.quote != null ? String(ticket.quote) : '',
+  )
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [feedback, setFeedback] = useState('')
+
+  const handleKindChange = (kind) => {
+    setProviderKind(kind)
+    if (kind === 'interne') {
+      setProviderName('Maintenance interne ATS')
+    } else if (providerName === 'Maintenance interne ATS') {
+      setProviderName('')
+    }
+  }
+
+  const handleSubmit = async (event) => {
+    event.preventDefault()
+    setError('')
+    setFeedback('')
+    setSaving(true)
+    try {
+      const data = await planIntervention(ticketId, {
+        startAt,
+        endAt,
+        provider: providerName,
+        quote,
+      })
+      const impactedCount = Array.isArray(data?.impacted)
+        ? data.impacted.length
+        : 0
+      setFeedback(
+        impactedCount > 0
+          ? `Intervention planifiée. Le déclarant a été notifié (${impactedCount} réservation${impactedCount > 1 ? 's' : ''} impactée${impactedCount > 1 ? 's' : ''}).`
+          : 'Intervention planifiée. Le ticket est passé en statut « Planifié » et le déclarant a été notifié.',
+      )
+      onPlanned?.(ticketId, data)
+    } catch (err) {
+      setError(err.message || 'Impossible de planifier l’intervention.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <section className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-xs">
+      <h3 className="flex items-center gap-1.5 font-semibold text-[var(--color-text-primary)]">
+        <CalendarClock className="h-3.5 w-3.5 text-[var(--color-primary)]" aria-hidden="true" />
+        {ticket.planned_start ? 'Replanifier l’intervention' : 'Planifier l’intervention'}
+      </h3>
+      <p className="mt-0.5 text-[11px] text-[var(--color-text-secondary)]">
+        Définissez le créneau, le prestataire (interne ou externe) et le devis éventuel. Le déclarant sera notifié automatiquement.
+      </p>
+
+      <form onSubmit={handleSubmit} className="mt-2.5 space-y-2.5">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <label className="block space-y-1">
+            <span className="text-[11px] font-medium text-[var(--color-text-secondary)]">
+              Début d’intervention
+            </span>
+            <input
+              type="datetime-local"
+              required
+              value={startAt}
+              onChange={(e) => setStartAt(e.target.value)}
+              className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 py-1.5 text-xs text-[var(--color-text-primary)]"
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-[11px] font-medium text-[var(--color-text-secondary)]">
+              Fin d’intervention
+            </span>
+            <input
+              type="datetime-local"
+              required
+              value={endAt}
+              onChange={(e) => setEndAt(e.target.value)}
+              className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 py-1.5 text-xs text-[var(--color-text-primary)]"
+            />
+          </label>
+        </div>
+
+        <div className="space-y-1.5">
+          <span className="block text-[11px] font-medium text-[var(--color-text-secondary)]">
+            Prestataire
+          </span>
+          <div className="flex flex-wrap gap-3">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[var(--color-text-primary)]">
+              <input
+                type="radio"
+                name={`provider-kind-${ticketId}`}
+                checked={providerKind === 'interne'}
+                onChange={() => handleKindChange('interne')}
+                className="accent-[var(--color-primary)]"
+              />
+              Interne (ATS)
+            </label>
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[var(--color-text-primary)]">
+              <input
+                type="radio"
+                name={`provider-kind-${ticketId}`}
+                checked={providerKind === 'externe'}
+                onChange={() => handleKindChange('externe')}
+                className="accent-[var(--color-primary)]"
+              />
+              Prestataire externe
+            </label>
+          </div>
+          <input
+            type="text"
+            required
+            value={providerName}
+            onChange={(e) => setProviderName(e.target.value)}
+            placeholder={
+              providerKind === 'interne'
+                ? 'Maintenance interne ATS'
+                : 'Nom du prestataire externe (ex. Sté ÉlecPlus)'
+            }
+            aria-label="Nom du prestataire"
+            className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 py-1.5 text-xs text-[var(--color-text-primary)]"
+          />
+        </div>
+
+        <label className="block space-y-1">
+          <span className="text-[11px] font-medium text-[var(--color-text-secondary)]">
+            Devis (DA, optionnel)
+          </span>
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            value={quote}
+            onChange={(e) => setQuote(e.target.value)}
+            placeholder="Ex. : 18000"
+            className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--color-text-primary)]"
+          />
+        </label>
+
+        {error && (
+          <p
+            role="alert"
+            className="text-[11px] font-medium text-[var(--color-status-danger-text)]"
+          >
+            {error}
+          </p>
+        )}
+        {feedback && (
+          <p
+            role="status"
+            className="text-[11px] font-medium text-[var(--color-status-success-text)]"
+          >
+            {feedback}
+          </p>
+        )}
+
+        <div className="flex justify-end">
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
+            disabled={saving}
+          >
+            {saving
+              ? 'Planification...'
+              : ticket.planned_start
+                ? 'Mettre à jour la planification'
+                : 'Planifier l’intervention'}
+          </Button>
+        </div>
+      </form>
+    </section>
+  )
+}
+
 export default function TicketDetailDrawer({
   ticket,
   onClose,
   onUrgencyUpdated,
+  onInterventionPlanned,
 }) {
   const { user } = useAuth()
   const [lightboxSrc, setLightboxSrc] = useState('')
   const [appliedOverride, setAppliedOverride] = useState(null)
+  const [appliedPlan, setAppliedPlan] = useState(null)
   const [overrideCode, setOverrideCode] = useState('')
+  const [overrideReason, setOverrideReason] = useState('')
   const [overriding, setOverriding] = useState(false)
   const [overrideError, setOverrideError] = useState('')
 
@@ -68,7 +271,9 @@ export default function TicketDetailDrawer({
 
   useEffect(() => {
     setAppliedOverride(null)
+    setAppliedPlan(null)
     setOverrideCode('')
+    setOverrideReason('')
     setOverrideError('')
   }, [ticket?.id, ticket?.ticket_id])
 
@@ -77,12 +282,23 @@ export default function TicketDetailDrawer({
   const ticketId = ticket.id || ticket.ticket_id
   const photos = ticket.photo_paths || []
   const rawEvents = ticket.ticket_events || ticket.events || []
-  const statusLabel = DB_STATUS_LABELS[ticket.status] || ticket.status
+  const effectiveStatus = appliedPlan?.status || ticket.status
+  const statusLabel = DB_STATUS_LABELS[effectiveStatus] || effectiveStatus
   const effectiveUrgency = appliedOverride?.urgency || ticket.urgency
   const urgencyLabel = toUrgencyLabel(effectiveUrgency)
-  const due = dueState(appliedOverride?.due_at || ticket.due_at)
+  const due = dueState(
+    appliedOverride?.due_at || ticket.due_at,
+    undefined,
+    effectiveStatus,
+  )
   const priorityRank = appliedOverride?.priority_rank ?? ticket.priority_rank
+  const effectiveProvider = appliedPlan?.provider ?? ticket.provider
+  const effectiveQuote = appliedPlan?.quote ?? ticket.quote
+  const effectivePlannedStart = appliedPlan?.planned_start ?? ticket.planned_start
+  const effectivePlannedEnd = appliedPlan?.planned_end ?? ticket.planned_end
   const canOverride = ['chef_departement', 'rectorat'].includes(user?.role)
+  const canSchedule =
+    user?.role === 'ats' && !isClosedTicketStatus(effectiveStatus)
 
   const handleOverride = async () => {
     const code =
@@ -91,12 +307,17 @@ export default function TicketDetailDrawer({
     setOverriding(true)
     setOverrideError('')
     try {
-      const data = await overrideTicketUrgency(ticketId, code)
+      const data = await overrideTicketUrgency(
+        ticketId,
+        code,
+        overrideReason.trim() || null,
+      )
       if (data?.changed) {
         setAppliedOverride(data)
         onUrgencyUpdated?.(ticketId, data)
       }
       setOverrideCode('')
+      setOverrideReason('')
     } catch (err) {
       setOverrideError(err.message || 'Modification impossible.')
     } finally {
@@ -229,6 +450,14 @@ export default function TicketDetailDrawer({
                       </option>
                     ))}
                   </select>
+                  <input
+                    type="text"
+                    value={overrideReason}
+                    onChange={(e) => setOverrideReason(e.target.value)}
+                    placeholder="Motif (optionnel)"
+                    aria-label="Motif de la modification d'urgence"
+                    className="min-w-[140px] flex-1 rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 py-1.5 text-xs text-[var(--color-text-primary)]"
+                  />
                   <Button
                     type="button"
                     variant="secondary"
@@ -250,7 +479,11 @@ export default function TicketDetailDrawer({
               </section>
             )}
 
-            {(ticket.category_name_fr || ticket.assigned_fixer_name !== undefined || ticket.reporter_name) && (
+            {(ticket.category_name_fr ||
+              ticket.assigned_fixer_name !== undefined ||
+              ticket.reporter_name ||
+              effectiveProvider ||
+              effectivePlannedStart) && (
               <dl className="grid grid-cols-1 gap-2.5 rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-xs sm:grid-cols-2">
                 {ticket.category_name_fr && (
                   <div>
@@ -293,7 +526,58 @@ export default function TicketDetailDrawer({
                     </dd>
                   </div>
                 )}
+                {effectiveProvider && (
+                  <div>
+                    <dt className="text-[11px] text-[var(--color-text-muted)]">
+                      Prestataire
+                    </dt>
+                    <dd className="mt-0.5 font-medium text-[var(--color-text-primary)]">
+                      {effectiveProvider}
+                    </dd>
+                  </div>
+                )}
+                {effectivePlannedStart && (
+                  <div>
+                    <dt className="text-[11px] text-[var(--color-text-muted)]">
+                      Intervention planifiée
+                    </dt>
+                    <dd className="mt-0.5 font-medium tabular-nums text-[var(--color-text-primary)]">
+                      {formatDateLabel(effectivePlannedStart)}
+                      {effectivePlannedEnd
+                        ? ` → ${formatDateLabel(effectivePlannedEnd)}`
+                        : ''}
+                    </dd>
+                  </div>
+                )}
+                {effectiveQuote != null && (
+                  <div>
+                    <dt className="text-[11px] text-[var(--color-text-muted)]">
+                      Devis
+                    </dt>
+                    <dd className="mt-0.5 font-medium tabular-nums text-[var(--color-text-primary)]">
+                      {Number(effectiveQuote).toLocaleString('fr-FR')} DA
+                    </dd>
+                  </div>
+                )}
               </dl>
+            )}
+
+            {canSchedule && (
+              <InterventionScheduleForm
+                key={ticketId}
+                ticket={{
+                  ...ticket,
+                  provider: effectiveProvider,
+                  quote: effectiveQuote,
+                  planned_start: effectivePlannedStart,
+                  planned_end: effectivePlannedEnd,
+                }}
+                ticketId={ticketId}
+                onPlanned={(id, data) => {
+                  setAppliedPlan(data)
+                  onInterventionPlanned?.(id, data)
+                }}
+              />
             )}
 
             {/* Description */}

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Camera, ImagePlus, Trash2 } from 'lucide-react'
+import { Camera, ImagePlus, Loader2, Trash2 } from 'lucide-react'
 import RoomSearchSelect from '../components/breakdown/RoomSearchSelect'
 import TicketDetailDrawer from '../components/breakdown/TicketDetailDrawer'
 import Button from '../components/ui/Button'
 import EmptyState from '../components/ui/EmptyState'
 import { FormField, SelectInput, TextareaInput } from '../components/ui/FormField'
+import Modal from '../components/ui/Modal'
 import PageHeader from '../components/ui/PageHeader'
 import StatusBadge from '../components/ui/StatusBadge'
 import { useAuth } from '../context/AuthContext'
@@ -16,7 +17,11 @@ import {
   reportBreakdown,
   uploadBreakdownPhotos,
 } from '../lib/api'
-import { compressImageFile } from '../lib/imageCompression'
+import {
+  MAX_BREAKDOWN_PHOTOS,
+  compressImageFile,
+  partitionPhotoFiles,
+} from '../lib/imageCompression'
 import {
   URGENCY_RESPONSE_LABEL,
   dueState,
@@ -27,18 +32,30 @@ import {
   urgencyTone,
 } from '../lib/ticketPriority'
 
-const MAX_PHOTOS = 3
+const MAX_PHOTOS = MAX_BREAKDOWN_PHOTOS
 const MIN_DESCRIPTION_LENGTH = 10
+
+function isMobileDevice() {
+  if (typeof window === 'undefined') return false
+  const hasCoarsePointer =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches
+  const hasMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(
+    navigator.userAgent || '',
+  )
+  return hasCoarsePointer || hasMobileUa
+}
 
 const STATUS_TONE = {
   Signalé: 'warning',
   Planifié: 'neutral',
   'En cours': 'warning',
   Résolu: 'success',
+  Clôturé: 'success',
 }
 
 export default function ReportBreakdownPage() {
-  const { user } = useAuth()
+  const { user, refreshUnread } = useAuth()
   const [searchParams] = useSearchParams()
   const prefilledRoomId = searchParams.get('room') || ''
 
@@ -53,7 +70,11 @@ export default function ReportBreakdownPage() {
   const [description, setDescription] = useState('')
   const [safetyHazard, setSafetyHazard] = useState(false)
   const [photos, setPhotos] = useState([])
-  const [compressing, setCompressing] = useState(false)
+  const [compressingSource, setCompressingSource] = useState(null)
+  const [cameraStarting, setCameraStarting] = useState(false)
+  const [cameraOpen, setCameraOpen] = useState(false)
+  const [cameraCaptureError, setCameraCaptureError] = useState('')
+  const compressing = compressingSource !== null
 
   // Validation & soumission
   const [fieldErrors, setFieldErrors] = useState({})
@@ -70,6 +91,8 @@ export default function ReportBreakdownPage() {
   const idempotencyKeyRef = useRef(null)
   const cameraInputRef = useRef(null)
   const galleryInputRef = useRef(null)
+  const videoRef = useRef(null)
+  const cameraStreamRef = useRef(null)
 
   useEffect(() => {
     let active = true
@@ -89,27 +112,60 @@ export default function ReportBreakdownPage() {
     }
   }, [user])
 
-  const handleFilesSelected = async (event) => {
-    const rawFiles = Array.from(event.target.files || [])
-    event.target.value = ''
-    if (rawFiles.length === 0) return
+  const stopCameraStream = () => {
+    if (cameraStreamRef.current) {
+      cameraStreamRef.current.getTracks().forEach((track) => track.stop())
+      cameraStreamRef.current = null
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null
+    }
+  }
+
+  const closeCameraModal = () => {
+    stopCameraStream()
+    setCameraOpen(false)
+    setCameraCaptureError('')
+  }
+
+  useEffect(() => {
+    if (!cameraOpen || !videoRef.current || !cameraStreamRef.current) {
+      return undefined
+    }
+    const videoEl = videoRef.current
+    videoEl.srcObject = cameraStreamRef.current
+    videoEl.play().catch(() => {})
+    return undefined
+  }, [cameraOpen])
+
+  useEffect(() => {
+    return () => {
+      stopCameraStream()
+    }
+  }, [])
+
+  const processSelectedFiles = async (rawFiles, source = 'gallery') => {
+    if (!rawFiles || rawFiles.length === 0) return
 
     setPhotoError('')
 
-    const remaining = MAX_PHOTOS - photos.length
+    const { filesToProcess, truncated, remaining } = partitionPhotoFiles(
+      rawFiles,
+      photos.length,
+      MAX_PHOTOS,
+    )
     if (remaining <= 0) {
       setPhotoError(`Maximum ${MAX_PHOTOS} photos autorisées par signalement.`)
       return
     }
 
-    const filesToProcess = rawFiles.slice(0, remaining)
-    if (rawFiles.length > remaining) {
+    if (truncated) {
       setPhotoError(
-        `Seules ${remaining} photo${remaining > 1 ? 's' : ''} supplémentaire${remaining > 1 ? 's' : ''} ont été retenues (maximum ${MAX_PHOTOS}).`,
+        `Maximum ${MAX_PHOTOS} photos : seules ${remaining} photo${remaining > 1 ? 's' : ''} supplémentaire${remaining > 1 ? 's' : ''} ont été retenue${remaining > 1 ? 's' : ''}.`,
       )
     }
 
-    setCompressing(true)
+    setCompressingSource(source)
     try {
       const compressedList = []
       for (const file of filesToProcess) {
@@ -121,14 +177,130 @@ export default function ReportBreakdownPage() {
         const compressed = await compressImageFile(file)
         compressedList.push(compressed)
       }
-      setPhotos((prev) => [...prev, ...compressedList])
+      setPhotos((prev) =>
+        [...prev, ...compressedList].slice(0, MAX_PHOTOS),
+      )
     } catch (err) {
       setPhotoError(
         err.message || 'Impossible de traiter l’image sélectionnée.',
       )
     } finally {
-      setCompressing(false)
+      setCompressingSource(null)
     }
+  }
+
+  const handleCameraInputChange = async (event) => {
+    const rawFiles = Array.from(event.target.files || [])
+    event.target.value = ''
+    await processSelectedFiles(rawFiles.slice(0, 1), 'camera')
+  }
+
+  const handleGalleryInputChange = async (event) => {
+    const rawFiles = Array.from(event.target.files || [])
+    event.target.value = ''
+    await processSelectedFiles(rawFiles, 'gallery')
+  }
+
+  const handleTakePhotoClick = async () => {
+    if (
+      submitting ||
+      compressing ||
+      cameraStarting ||
+      photos.length >= MAX_PHOTOS
+    ) {
+      return
+    }
+    setPhotoError('')
+    setCameraCaptureError('')
+
+    if (isMobileDevice()) {
+      cameraInputRef.current?.click()
+      return
+    }
+
+    if (
+      typeof window !== 'undefined' &&
+      window.isSecureContext &&
+      navigator.mediaDevices?.getUserMedia
+    ) {
+      setCameraStarting(true)
+      try {
+        let stream
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' } },
+            audio: false,
+          })
+        } catch (err) {
+          if (err?.name === 'OverconstrainedError') {
+            stream = await navigator.mediaDevices.getUserMedia({
+              video: true,
+              audio: false,
+            })
+          } else {
+            throw err
+          }
+        }
+        stopCameraStream()
+        cameraStreamRef.current = stream
+        setCameraOpen(true)
+      } catch (err) {
+        stopCameraStream()
+        const denied =
+          err?.name === 'NotAllowedError' ||
+          err?.name === 'PermissionDeniedError'
+        setPhotoError(
+          denied
+            ? 'Autorisation caméra refusée. Ouverture du sélecteur de fichiers...'
+            : 'Caméra indisponible sur cet appareil. Ouverture du sélecteur de fichiers...',
+        )
+        cameraInputRef.current?.click()
+      } finally {
+        setCameraStarting(false)
+      }
+      return
+    }
+
+    setPhotoError(
+      'Accès direct à la caméra indisponible : ouverture du sélecteur de fichiers.',
+    )
+    cameraInputRef.current?.click()
+  }
+
+  const handleCaptureFrame = async () => {
+    const videoEl = videoRef.current
+    if (!videoEl || videoEl.videoWidth === 0 || videoEl.videoHeight === 0) {
+      setCameraCaptureError(
+        'Le flux vidéo n’est pas encore prêt. Patientez un instant.',
+      )
+      return
+    }
+
+    const canvas = document.createElement('canvas')
+    canvas.width = videoEl.videoWidth
+    canvas.height = videoEl.videoHeight
+    const ctx = canvas.getContext('2d')
+    if (!ctx) {
+      setCameraCaptureError('Impossible de capturer l’image depuis la caméra.')
+      return
+    }
+    ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height)
+
+    const blob = await new Promise((resolve) =>
+      canvas.toBlob(resolve, 'image/jpeg', 0.92),
+    )
+    if (!blob) {
+      setCameraCaptureError('Échec de la capture photo.')
+      return
+    }
+
+    const capturedFile = new File([blob], `camera-${Date.now()}.jpg`, {
+      type: 'image/jpeg',
+      lastModified: Date.now(),
+    })
+
+    closeCameraModal()
+    await processSelectedFiles([capturedFile], 'camera')
   }
 
   const handleRemovePhoto = (photoId) => {
@@ -137,6 +309,7 @@ export default function ReportBreakdownPage() {
   }
 
   const resetForm = () => {
+    closeCameraModal()
     setSelectedRoomId('')
     setSelectedCategoryId('')
     setDescription('')
@@ -201,7 +374,10 @@ export default function ReportBreakdownPage() {
 
       idempotencyKeyRef.current = null
       setConfirmedTicket(createdTicket)
-      const updatedTickets = await getMyBreakdownReports(user)
+      const [updatedTickets] = await Promise.all([
+        getMyBreakdownReports(user),
+        refreshUnread?.(user?.role),
+      ])
       setMyTickets(updatedTickets)
 
       // Nettoyage des champs après succès
@@ -246,8 +422,8 @@ export default function ReportBreakdownPage() {
           <div className="max-w-2xl rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 text-left sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] pb-3">
               <div>
-                <p className="text-xs font-medium text-[var(--color-text-secondary)]">
-                  Signalement enregistré
+                <p className="text-xs font-medium text-[var(--color-status-success-text)]">
+                  Accusé de réception — Signalement enregistré
                 </p>
                 <h2 className="mt-0.5 text-base font-semibold tabular-nums text-[var(--color-text-primary)]">
                   Ticket {confirmedTicket.ticket_number}
@@ -453,14 +629,14 @@ export default function ReportBreakdownPage() {
                 )}
               </div>
 
-              {/* Inputs cachés liés aux deux boutons */}
+              {/* Inputs cachés distincts : caméra (sans multiple) et galerie (sans capture) */}
               <input
                 ref={cameraInputRef}
                 type="file"
                 accept="image/*"
                 capture="environment"
-                onChange={handleFilesSelected}
-                className="sr-only"
+                hidden
+                onChange={handleCameraInputChange}
                 aria-label="Prendre une photo avec la caméra"
               />
               <input
@@ -468,8 +644,8 @@ export default function ReportBreakdownPage() {
                 type="file"
                 accept="image/*"
                 multiple
-                onChange={handleFilesSelected}
-                className="sr-only"
+                hidden
+                onChange={handleGalleryInputChange}
                 aria-label="Choisir des photos depuis la galerie"
               />
 
@@ -478,22 +654,52 @@ export default function ReportBreakdownPage() {
                   type="button"
                   variant="secondary"
                   size="sm"
-                  disabled={submitting || compressing || photos.length >= MAX_PHOTOS}
-                  onClick={() => cameraInputRef.current?.click()}
+                  disabled={
+                    submitting ||
+                    compressing ||
+                    cameraStarting ||
+                    photos.length >= MAX_PHOTOS
+                  }
+                  onClick={handleTakePhotoClick}
                 >
-                  <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-                  Prendre une photo
+                  {cameraStarting || compressingSource === 'camera' ? (
+                    <Loader2
+                      className="h-3.5 w-3.5 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  {cameraStarting
+                    ? 'Ouverture caméra...'
+                    : compressingSource === 'camera'
+                      ? 'Traitement...'
+                      : 'Prendre une photo'}
                 </Button>
 
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
-                  disabled={submitting || compressing || photos.length >= MAX_PHOTOS}
+                  disabled={
+                    submitting ||
+                    compressing ||
+                    cameraStarting ||
+                    photos.length >= MAX_PHOTOS
+                  }
                   onClick={() => galleryInputRef.current?.click()}
                 >
-                  <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
-                  Choisir depuis la galerie
+                  {compressingSource === 'gallery' ? (
+                    <Loader2
+                      className="h-3.5 w-3.5 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  {compressingSource === 'gallery'
+                    ? 'Traitement...'
+                    : 'Choisir depuis la galerie'}
                 </Button>
               </div>
 
@@ -563,7 +769,7 @@ export default function ReportBreakdownPage() {
               <Button
                 type="submit"
                 variant="primary"
-                disabled={submitting || compressing}
+                disabled={submitting || compressing || cameraStarting}
               >
                 {submitting
                   ? 'Envoi en cours...'
@@ -657,9 +863,9 @@ export default function ReportBreakdownPage() {
                       </td>
                       <td
                         className={`px-3 py-2.5 whitespace-nowrap ${
-                          dueState(ticket.due_at) === 'overdue'
+                          dueState(ticket.due_at, undefined, ticket.status) === 'overdue'
                             ? 'font-semibold text-[var(--color-status-danger-text)]'
-                            : dueState(ticket.due_at) === 'soon'
+                            : dueState(ticket.due_at, undefined, ticket.status) === 'soon'
                               ? 'font-semibold text-[var(--color-status-warning-text)]'
                               : 'text-[var(--color-text-secondary)]'
                         }`}
@@ -686,6 +892,55 @@ export default function ReportBreakdownPage() {
           </div>
         )}
       </section>
+
+      <Modal
+        isOpen={cameraOpen}
+        onClose={closeCameraModal}
+        title="Prendre une photo"
+        subtitle="Cadrez la panne puis cliquez sur Capturer."
+        size="sm"
+      >
+        <div className="space-y-3">
+          <div className="overflow-hidden rounded border border-[var(--color-border)] bg-black">
+            <video
+              ref={videoRef}
+              autoPlay
+              playsInline
+              muted
+              className="max-h-72 w-full object-cover"
+            />
+          </div>
+
+          {cameraCaptureError && (
+            <p
+              role="alert"
+              className="text-xs font-medium text-[var(--color-status-danger-text)]"
+            >
+              {cameraCaptureError}
+            </p>
+          )}
+
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={closeCameraModal}
+            >
+              Annuler
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={handleCaptureFrame}
+            >
+              <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+              Capturer
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       <TicketDetailDrawer
         ticket={activeTicket}

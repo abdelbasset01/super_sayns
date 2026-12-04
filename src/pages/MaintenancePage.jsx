@@ -27,12 +27,19 @@ import { INITIAL_ROOMS } from '../data/mockRooms'
 import {
   getAtsBreakdownDetail,
   getAtsBreakdowns,
+  getMaintenanceCategories,
   ROLE_LABELS,
   supabase,
 } from '../lib/api'
 import {
+  CATEGORY_META,
+  URGENCY_RESPONSE_LABEL,
+  computeDueAt,
   dueState,
   formatDueAt,
+  isGlassHazardCategory,
+  previewTicketPriority,
+  sortTicketsByPriority,
   urgencyLabel,
   urgencyTone,
 } from '../lib/ticketPriority'
@@ -55,9 +62,9 @@ const DB_STATUS_META = {
   clos: { label: 'Clôturé', tone: 'success' },
 }
 
-function DueBadge({ value }) {
+function DueBadge({ value, status }) {
   if (!value) return <span className="text-[11px] text-[var(--color-text-muted)]">—</span>
-  const state = dueState(value)
+  const state = dueState(value, undefined, status)
   const toneClass =
     state === 'overdue'
       ? 'font-semibold text-[var(--color-status-danger-text)]'
@@ -98,8 +105,10 @@ function formatDateTime(iso) {
 
 function AtsLiveMaintenanceView() {
   const { user } = useAuth()
+  const isAts = user?.role === 'ats'
   const specializations = user?.specializations || []
 
+  const [allCategories, setAllCategories] = useState([])
   const [tickets, setTickets] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -117,6 +126,22 @@ function AtsLiveMaintenanceView() {
   const [selectedDetail, setSelectedDetail] = useState(null)
   const [detailError, setDetailError] = useState('')
   const [lightboxSrc, setLightboxSrc] = useState('')
+
+  useEffect(() => {
+    if (isAts && specializations.length > 0) return undefined
+    let active = true
+    getMaintenanceCategories()
+      .then((cats) => {
+        if (active) setAllCategories(cats)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [isAts, specializations.length])
+
+  const filterCategories =
+    isAts && specializations.length > 0 ? specializations : allCategories
 
   const loadBreakdowns = useCallback(async () => {
     setLoading(true)
@@ -136,13 +161,7 @@ function AtsLiveMaintenanceView() {
         assigned: assignedFilter,
         location: locationSearch.trim() || null,
       })
-      const sorted = [...rows].sort(
-        (a, b) =>
-          (a.priority_rank ?? 99) - (b.priority_rank ?? 99) ||
-          new Date(a.created_at) - new Date(b.created_at) ||
-          Number(a.ticket_id) - Number(b.ticket_id),
-      )
-      setTickets(sorted)
+      setTickets(sortTicketsByPriority(rows))
     } catch (err) {
       setLoadError(
         err.message || 'Impossible de charger les pannes de votre périmètre.',
@@ -245,7 +264,7 @@ function AtsLiveMaintenanceView() {
             n° {ticket.priority_rank ?? '—'}
           </span>
           <p className="mt-0.5">
-            <DueBadge value={ticket.due_at} />
+            <DueBadge value={ticket.due_at} status={ticket.status} />
           </p>
         </div>
       ),
@@ -297,17 +316,33 @@ function AtsLiveMaintenanceView() {
     },
     {
       key: 'assigned_fixer_name',
-      label: 'Intervenant assigné',
-      render: (ticket) =>
-        ticket.assigned_fixer_name ? (
-          <span className="font-medium text-[var(--color-text-primary)]">
-            {ticket.assigned_fixer_name}
-          </span>
-        ) : (
-          <span className="text-[11px] font-medium text-[var(--color-status-warning-text)]">
-            Non assigné
-          </span>
-        ),
+      label: 'Intervenant & Planification',
+      render: (ticket) => (
+        <div>
+          {ticket.assigned_fixer_name ? (
+            <p className="font-medium text-[var(--color-text-primary)]">
+              {ticket.assigned_fixer_name}
+            </p>
+          ) : (
+            <p className="text-[11px] font-medium text-[var(--color-status-warning-text)]">
+              Non assigné
+            </p>
+          )}
+          {ticket.provider && (
+            <p className="mt-0.5 text-[11px] text-[var(--color-text-secondary)]">
+              {ticket.provider}
+              {ticket.quote != null
+                ? ` · ${Number(ticket.quote).toLocaleString('fr-FR')} DA`
+                : ''}
+            </p>
+          )}
+          {ticket.planned_start && (
+            <p className="text-[11px] tabular-nums text-[var(--color-text-muted)]">
+              {formatDateTime(ticket.planned_start)}
+            </p>
+          )}
+        </div>
+      ),
     },
     {
       key: 'status',
@@ -352,24 +387,30 @@ function AtsLiveMaintenanceView() {
     <div className="space-y-4">
       <PageHeader
         title="Pannes & Maintenance"
-        subtitle="Signalements filtrés automatiquement selon vos spécialités ATS."
+        subtitle={
+          isAts
+            ? 'Signalements filtrés automatiquement selon vos spécialités ATS et classés par priorité.'
+            : 'Vue administrateur : suivi des pannes classées par priorité et gestion des urgences.'
+        }
       />
 
       {/* Spécialités actives de l'agent ATS */}
-      <div className="flex flex-wrap items-center gap-2 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3.5 py-2.5 text-xs">
-        <span className="font-medium text-[var(--color-text-secondary)]">
-          Vos spécialités :
-        </span>
-        {specializations.length === 0 ? (
-          <span className="text-[var(--color-status-warning-text)]">
-            Aucune spécialité configurée sur votre profil.
+      {isAts && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3.5 py-2.5 text-xs">
+          <span className="font-medium text-[var(--color-text-secondary)]">
+            Vos spécialités :
           </span>
-        ) : (
-          specializations.map((spec) => (
-            <StatusBadge key={spec.id} label={spec.name_fr} tone="navy" />
-          ))
-        )}
-      </div>
+          {specializations.length === 0 ? (
+            <span className="text-[var(--color-text-primary)]">
+              Toutes catégories (ATS généraliste)
+            </span>
+          ) : (
+            specializations.map((spec) => (
+              <StatusBadge key={spec.id} label={spec.name_fr} tone="navy" />
+            ))
+          )}
+        </div>
+      )}
 
       {/* Barre de recherche & filtres */}
       <div className="space-y-2.5">
@@ -392,8 +433,13 @@ function AtsLiveMaintenanceView() {
                 setCurrentPage(1)
               },
               options: [
-                { value: 'all', label: 'Toutes mes catégories' },
-                ...specializations.map((c) => ({
+                {
+                  value: 'all',
+                  label: isAts
+                    ? 'Toutes mes catégories'
+                    : 'Toutes les catégories',
+                },
+                ...filterCategories.map((c) => ({
                   value: String(c.id),
                   label: c.name_fr,
                 })),
@@ -502,6 +548,49 @@ function AtsLiveMaintenanceView() {
       <TicketDetailDrawer
         ticket={selectedDetail}
         onClose={() => setSelectedDetail(null)}
+        onUrgencyUpdated={(ticketId, data) => {
+          const patch = {
+            urgency: data.urgency_code || data.urgency,
+            priority_rank: data.priority_rank,
+            due_at: data.due_at,
+          }
+          setTickets((prev) =>
+            sortTicketsByPriority(
+              prev.map((item) =>
+                item.ticket_id === ticketId ? { ...item, ...patch } : item,
+              ),
+            ),
+          )
+          setSelectedDetail((prev) =>
+            prev && (prev.ticket_id || prev.id) === ticketId
+              ? { ...prev, ...patch }
+              : prev,
+          )
+        }}
+        onInterventionPlanned={async (ticketId, data) => {
+          const patch = {
+            status: data.status || 'planifie',
+            provider: data.provider,
+            quote: data.quote,
+            planned_start: data.planned_start,
+            planned_end: data.planned_end,
+          }
+          setTickets((prev) =>
+            prev.map((item) =>
+              item.ticket_id === ticketId ? { ...item, ...patch } : item,
+            ),
+          )
+          const refreshed = await getAtsBreakdownDetail(ticketId)
+          if (refreshed) {
+            setSelectedDetail(refreshed)
+          } else {
+            setSelectedDetail((prev) =>
+              prev && (prev.ticket_id || prev.id) === ticketId
+                ? { ...prev, ...patch }
+                : prev,
+            )
+          }
+        }}
       />
 
       <PhotoLightbox
@@ -522,6 +611,8 @@ function MockMaintenanceView() {
 
   const [reportForm, setReportForm] = useState({
     roomCode: INITIAL_ROOMS[0].code,
+    categoryCode: CATEGORY_META[0].code,
+    safetyHazard: false,
     title: '',
     description: '',
     reporter: 'Pr. Karim Mansouri',
@@ -530,7 +621,7 @@ function MockMaintenanceView() {
 
   const filteredTickets = useMemo(() => {
     const query = search.trim().toLowerCase()
-    return tickets.filter((ticket) => {
+    const matching = tickets.filter((ticket) => {
       const matchesSearch =
         !query ||
         ticket.id.toLowerCase().includes(query) ||
@@ -542,6 +633,7 @@ function MockMaintenanceView() {
         statusFilter === 'all' || ticket.status === statusFilter
       return matchesSearch && matchesStatus
     })
+    return sortTicketsByPriority(matching)
   }, [tickets, search, statusFilter])
 
   const totalPages = Math.max(1, Math.ceil(filteredTickets.length / PAGE_SIZE))
@@ -560,21 +652,40 @@ function MockMaintenanceView() {
     setCurrentPage(1)
   }
 
+  const selectedMockCategory =
+    CATEGORY_META.find((c) => c.code === reportForm.categoryCode) || null
+  const mockPriorityPreview = previewTicketPriority(
+    selectedMockCategory,
+    reportForm.safetyHazard,
+  )
+
   const handleCreateTicket = (event) => {
     event.preventDefault()
     if (!reportForm.title.trim() || !reportForm.description.trim()) {
       setReportError('Veuillez renseigner l’intitulé et la description de la panne.')
       return
     }
+    const now = new Date()
     const room = INITIAL_ROOMS.find((r) => r.code === reportForm.roomCode)
+    const computed = previewTicketPriority(
+      selectedMockCategory,
+      reportForm.safetyHazard,
+    )
     const newTicket = {
       id: `MNT-2026-${42 + tickets.length}`,
       roomCode: reportForm.roomCode,
       roomName: room ? room.name : reportForm.roomCode,
       building: room ? room.building : 'Campus',
+      categoryCode: reportForm.categoryCode,
       title: reportForm.title.trim(),
       description: reportForm.description.trim(),
-      urgency: 'Normale',
+      urgency: urgencyLabel(computed.urgency),
+      priority_rank: computed.rank,
+      due_at: computeDueAt(now, computed.targetHours).toISOString(),
+      created_at: now.toISOString(),
+      safety_hazard: Boolean(
+        reportForm.safetyHazard && isGlassHazardCategory(selectedMockCategory),
+      ),
       status: 'Signalé',
       progress: 15,
       reporter: reportForm.reporter.trim() || 'Agent campus',
@@ -584,10 +695,15 @@ function MockMaintenanceView() {
       plannedDate: 'À planifier',
       impactedBookingsCount: 0,
     }
-    setTickets((prev) => [newTicket, ...prev])
+    setTickets((prev) => sortTicketsByPriority([newTicket, ...prev]))
     setReportOpen(false)
     setReportError('')
-    setReportForm((prev) => ({ ...prev, title: '', description: '' }))
+    setReportForm((prev) => ({
+      ...prev,
+      title: '',
+      description: '',
+      safetyHazard: false,
+    }))
   }
 
   const handleStatusChange = (ticketId, nextStatus) => {
@@ -651,12 +767,17 @@ function MockMaintenanceView() {
     },
     {
       key: 'urgency',
-      label: 'Urgence',
+      label: 'Urgence & Échéance',
       render: (ticket) => (
-        <StatusBadge
-          label={urgencyLabel(ticket.urgency)}
-          tone={urgencyTone(ticket.urgency)}
-        />
+        <div className="space-y-1">
+          <StatusBadge
+            label={urgencyLabel(ticket.urgency)}
+            tone={urgencyTone(ticket.urgency)}
+          />
+          <div>
+            <DueBadge value={ticket.due_at} status={ticket.status} />
+          </div>
+        </div>
       ),
     },
     {
@@ -910,6 +1031,60 @@ function MockMaintenanceView() {
                 ))}
               </SelectInput>
             </FormField>
+            <FormField label="Catégorie de panne" htmlFor="mnt-category" required>
+              <SelectInput
+                id="mnt-category"
+                value={reportForm.categoryCode}
+                onChange={(e) =>
+                  setReportForm((prev) => ({
+                    ...prev,
+                    categoryCode: e.target.value,
+                    safetyHazard: false,
+                  }))
+                }
+              >
+                {CATEGORY_META.map((cat) => (
+                  <option key={cat.code} value={cat.code}>
+                    {cat.name_fr}
+                  </option>
+                ))}
+              </SelectInput>
+            </FormField>
+          </div>
+
+          <div className="rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[var(--color-text-secondary)]">
+                Urgence calculée automatiquement :
+              </span>
+              <StatusBadge
+                label={urgencyLabel(mockPriorityPreview.urgency)}
+                tone={urgencyTone(mockPriorityPreview.urgency)}
+              />
+              <span className="text-[var(--color-text-muted)]">
+                Priorité n° {mockPriorityPreview.rank} ·{' '}
+                {URGENCY_RESPONSE_LABEL[mockPriorityPreview.urgency]}
+              </span>
+            </div>
+            {isGlassHazardCategory(selectedMockCategory) && (
+              <label className="mt-2 flex cursor-pointer items-start gap-2 text-[var(--color-text-primary)]">
+                <input
+                  type="checkbox"
+                  checked={reportForm.safetyHazard}
+                  onChange={(e) =>
+                    setReportForm((prev) => ({
+                      ...prev,
+                      safetyHazard: e.target.checked,
+                    }))
+                  }
+                  className="mt-0.5 accent-[var(--color-primary)]"
+                />
+                <span>
+                  Verre cassé / danger immédiat (fait passer le signalement en
+                  urgence critique)
+                </span>
+              </label>
+            )}
           </div>
 
           <FormField label="Intitulé de l’incident" htmlFor="mnt-title" required>

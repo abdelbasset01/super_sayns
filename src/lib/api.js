@@ -67,6 +67,7 @@ export const ROLE_NAVIGATION = {
     { path: '/demandes-a-valider', label: 'Demandes à valider', icon: 'FileCheck2' },
     { path: '/arbitrages', label: 'Arbitrages', icon: 'Scale' },
     { path: '/calendrier', label: 'Calendrier', icon: 'CalendarDays' },
+    { path: '/maintenance', label: 'Pannes & Maintenance', icon: 'Wrench' },
     { path: '/signaler-panne', label: 'Signaler une panne', icon: 'AlertTriangle' },
     { path: '/notifications', label: 'Notifications', icon: 'Bell' },
   ],
@@ -80,6 +81,7 @@ export const ROLE_NAVIGATION = {
     { path: '/salles', label: 'Salles', icon: 'Building2' },
     { path: '/calendrier', label: 'Calendrier', icon: 'CalendarDays' },
     { path: '/regles-priorite', label: 'Règles de priorité', icon: 'SlidersHorizontal' },
+    { path: '/maintenance', label: 'Pannes & Maintenance', icon: 'Wrench' },
     { path: '/signaler-panne', label: 'Signaler une panne', icon: 'AlertTriangle' },
     { path: '/notifications', label: 'Notifications', icon: 'Bell' },
   ],
@@ -191,6 +193,26 @@ export async function fetchUserProfile(sessionUser) {
     throw new Error("Compte sans profil, contactez l'administrateur")
   }
 
+  let specializations = []
+  if (profile.role === 'ats') {
+    const { data: specRows } = await supabase
+      .from('ats_specializations')
+      .select('maintenance_categories(id, code, name_fr, name_en)')
+      .eq('user_id', sessionUser.id)
+
+    specializations = (specRows || [])
+      .map((row) => row.maintenance_categories)
+      .filter(Boolean)
+
+    if (specializations.length === 0) {
+      try {
+        specializations = await getMaintenanceCategories()
+      } catch {
+        specializations = []
+      }
+    }
+  }
+
   return {
     id: sessionUser.id,
     email: sessionUser.email,
@@ -198,6 +220,7 @@ export async function fetchUserProfile(sessionUser) {
     entity_id: profile.entity_id,
     full_name: profile.full_name,
     department: profile.entities?.name || 'Université Badji Mokhtar – Annaba',
+    specializations,
   }
 }
 
@@ -758,7 +781,7 @@ export async function getMyBreakdownReports(user) {
   const { data, error } = await supabase
     .from('tickets')
     .select(
-      'id, number, room_id, description, urgency, priority_rank, due_at, safety_hazard, photo_paths, status, progress, created_at, rooms(code, level, buildings(name)), ticket_events(id, status, progress, note, created_at)',
+      'id, number, room_id, category_id, assigned_fixer_id, description, urgency, priority_rank, due_at, safety_hazard, provider, quote, planned_start, planned_end, photo_paths, status, progress, created_at, rooms(code, level, buildings(name)), maintenance_categories(name_fr), fixers(full_name), ticket_events(id, status, progress, note, created_at)',
     )
     .eq('reporter_id', session.user.id)
     .order('created_at', { ascending: false })
@@ -772,7 +795,7 @@ export async function getMyBreakdownReports(user) {
     planifie: 'Planifié',
     en_cours: 'En cours',
     resolu: 'Résolu',
-    clos: 'Résolu',
+    clos: 'Clôturé',
   }
 
   const urgencyLabels = {
@@ -788,8 +811,15 @@ export async function getMyBreakdownReports(user) {
     room: t.room_id,
     room_code: t.rooms?.code || `#${t.room_id}`,
     room_label: t.rooms
-      ? `${t.rooms.code}, ${t.rooms.buildings?.name || ''}, Niveau ${t.rooms.level}`
+      ? `${t.rooms.code}, ${t.rooms.buildings?.name || ''}, ${t.rooms.level === 0 ? 'RDC' : `Niveau ${t.rooms.level}`}`
       : `#${t.room_id}`,
+    category_id: t.category_id,
+    category_name_fr: t.maintenance_categories?.name_fr || null,
+    assigned_fixer_name: t.fixers?.full_name || null,
+    provider: t.provider || null,
+    quote: t.quote ?? null,
+    planned_start: t.planned_start || null,
+    planned_end: t.planned_end || null,
     description: t.description,
     urgency: urgencyLabels[t.urgency] || t.urgency,
     urgency_code: t.urgency,
@@ -841,6 +871,41 @@ export async function overrideTicketUrgency(ticketId, urgency, reason = null) {
   })
   if (error) {
     throw new Error(`Impossible de modifier l’urgence : ${error.message}`)
+  }
+  return data
+}
+
+export async function planIntervention(
+  ticketId,
+  { startAt, endAt, provider, quote = null },
+) {
+  await requireSession()
+  const cleanProvider = (provider || '').trim()
+  if (!cleanProvider) {
+    throw new Error('Veuillez préciser le prestataire (interne ou externe).')
+  }
+  if (!startAt || !endAt || new Date(endAt) <= new Date(startAt)) {
+    throw new Error('La date/heure de fin doit être postérieure au début.')
+  }
+  const numericQuote =
+    quote === null || quote === undefined || String(quote).trim() === ''
+      ? null
+      : Number(quote)
+  if (numericQuote !== null && (Number.isNaN(numericQuote) || numericQuote < 0)) {
+    throw new Error('Le devis doit être un montant positif ou nul.')
+  }
+
+  const { data, error } = await supabase.rpc('plan_intervention', {
+    p_ticket: Number(ticketId),
+    p_start: new Date(startAt).toISOString(),
+    p_end: new Date(endAt).toISOString(),
+    p_provider: cleanProvider,
+    p_quote: numericQuote,
+  })
+  if (error) {
+    throw new Error(
+      `Impossible de planifier l’intervention : ${error.message}`,
+    )
   }
   return data
 }

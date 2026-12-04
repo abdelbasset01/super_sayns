@@ -14,6 +14,22 @@ export const CATEGORY_PRIORITY = {
   carpentry_glazing: { rank: 8, urgency: 'faible', targetHours: 168 },
 }
 
+export const CATEGORY_META = [
+  { code: 'electrical', name_fr: 'Électricité & Éclairage' },
+  { code: 'locks_access', name_fr: 'Serrurerie & Contrôle d’accès' },
+  { code: 'building_plumbing', name_fr: 'Bâtiment, Murs, Sols & Plomberie' },
+  { code: 'hvac', name_fr: 'Climatisation & CVC' },
+  { code: 'lab_sports', name_fr: 'Équipements Labos & Sport' },
+  { code: 'audiovisual', name_fr: 'Audiovisuel & Multimédia' },
+  { code: 'it_network', name_fr: 'Informatique & Réseau' },
+  { code: 'carpentry_glazing', name_fr: 'Menuiserie, Mobilier & Vitrerie' },
+].map((item) => ({
+  ...item,
+  priority_rank: CATEGORY_PRIORITY[item.code].rank,
+  default_urgency: CATEGORY_PRIORITY[item.code].urgency,
+  target_response_hours: CATEGORY_PRIORITY[item.code].targetHours,
+}))
+
 export const URGENCY_LABELS = {
   faible: 'Faible',
   normale: 'Normale',
@@ -108,13 +124,32 @@ export function formatDueAt(value) {
   })
 }
 
+export function isClosedTicketStatus(status) {
+  if (!status) return false
+  const normalized = String(status).trim().toLowerCase()
+  return ['resolu', 'résolu', 'clos', 'clôturé', 'cloture'].includes(normalized)
+}
+
 // Returns: 'overdue' | 'soon' (within the next 24h) | 'normal'
-export function dueState(value, now = new Date()) {
-  if (!value) return 'normal'
+export function dueState(value, now = new Date(), status = null) {
+  if (!value || isClosedTicketStatus(status)) return 'normal'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return 'normal'
   const diff = date.getTime() - now.getTime()
   if (diff < 0) return 'overdue'
   if (diff <= 24 * 3600 * 1000) return 'soon'
   return 'normal'
+}
+
+export function sortTicketsByPriority(tickets = []) {
+  return [...tickets].sort((a, b) => {
+    const rankDiff = (a.priority_rank ?? 99) - (b.priority_rank ?? 99)
+    if (rankDiff !== 0) return rankDiff
+    const timeA = a.created_at ? new Date(a.created_at).getTime() : 0
+    const timeB = b.created_at ? new Date(b.created_at).getTime() : 0
+    if (!Number.isNaN(timeA) && !Number.isNaN(timeB) && timeA !== timeB) {
+      return timeA - timeB
+    }
+    return Number(a.ticket_id ?? a.id ?? 0) - Number(b.ticket_id ?? b.id ?? 0)
+  })
 }

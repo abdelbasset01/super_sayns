@@ -1,5 +1,26 @@
+export const MAX_BREAKDOWN_PHOTOS = 3
 const MAX_DIMENSION = 1280
 const TARGET_MAX_BYTES = 300 * 1024
+
+/**
+ * Découpe une sélection de fichiers selon les emplacements restants.
+ */
+export function partitionPhotoFiles(
+  rawFiles,
+  currentCount,
+  maxPhotos = MAX_BREAKDOWN_PHOTOS,
+) {
+  const files = Array.from(rawFiles || [])
+  const remaining = Math.max(0, maxPhotos - currentCount)
+  if (remaining === 0) {
+    return { filesToProcess: [], truncated: files.length > 0, remaining: 0 }
+  }
+  return {
+    filesToProcess: files.slice(0, remaining),
+    truncated: files.length > remaining,
+    remaining,
+  }
+}
 
 function loadImageElement(file) {
   return new Promise((resolve, reject) => {

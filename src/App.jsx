@@ -82,7 +82,7 @@ const ROLE_ROUTES = [
   },
   {
     path: 'maintenance',
-    allowedRoles: ['ats'],
+    allowedRoles: ['ats', 'chef_departement', 'rectorat'],
     element: <MaintenancePage />,
   },
   {
