@@ -12,6 +12,7 @@ export default function DataTable({
   emptyDescription,
   onResetFilters,
   onRowClick,
+  rowClassName,
 }) {
   if (loading) {
     return <LoadingState rows={5} />
@@ -52,16 +53,21 @@ export default function DataTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--color-border)]">
-            {rows.map((row) => (
-              <tr
-                key={row[keyField]}
-                onClick={onRowClick ? () => onRowClick(row) : undefined}
-                className={
-                  onRowClick
-                    ? 'cursor-pointer hover:bg-[var(--color-bg-hover)]'
-                    : 'hover:bg-[var(--color-bg-hover)]/65'
-                }
-              >
+            {rows.map((row) => {
+              const extraClass =
+                typeof rowClassName === 'function'
+                  ? rowClassName(row)
+                  : rowClassName || ''
+              return (
+                <tr
+                  key={row[keyField]}
+                  onClick={onRowClick ? () => onRowClick(row) : undefined}
+                  className={`${
+                    onRowClick
+                      ? 'cursor-pointer hover:bg-[var(--color-bg-hover)]'
+                      : 'hover:bg-[var(--color-bg-hover)]/65'
+                  } ${extraClass}`}
+                >
                 {columns.map((col) => (
                   <td
                     key={col.key}
@@ -73,7 +79,8 @@ export default function DataTable({
                   </td>
                 ))}
               </tr>
-            ))}
+              )
+            })}
           </tbody>
         </table>
       </div>

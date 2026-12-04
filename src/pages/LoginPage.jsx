@@ -210,6 +210,13 @@ export default function LoginPage() {
                     </button>
                     <button
                       type="button"
+                      onClick={() => handleFillDemo('faculte')}
+                      className="text-xs font-medium text-[var(--color-primary)] underline"
+                    >
+                      Compte de démonstration (Doyen de la faculté)
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => handleFillDemo('rectorat')}
                       className="text-xs font-medium text-[var(--color-primary)] underline"
                     >

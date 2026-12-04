@@ -14,6 +14,7 @@ export const ROLE_LABELS = {
   enseignant: 'Enseignant',
   ats: 'Personnel ATS',
   chef_departement: 'Chef de département',
+  faculte: 'Doyen de la faculté',
   rectorat: 'Rectorat',
 }
 
@@ -39,7 +40,7 @@ export const ENTRY_GROUPS = [
   {
     id: 'administration',
     label: 'Administration',
-    description: 'Chef de département, rectorat',
+    description: 'Chef de département, doyen de la faculté, rectorat',
     authMode: 'email',
   },
 ]
@@ -73,12 +74,25 @@ export const ROLE_NAVIGATION = {
   ],
   ats: [
     { path: '/', label: 'Tableau de bord', icon: 'LayoutDashboard' },
+    { path: '/demandes-a-valider', label: 'Demandes à valider', icon: 'FileCheck2' },
+    { path: '/arbitrages', label: 'Arbitrages', icon: 'Scale' },
+    { path: '/salles', label: 'Salles', icon: 'Building2' },
+    { path: '/calendrier', label: 'Calendrier', icon: 'CalendarDays' },
     { path: '/maintenance', label: 'Pannes & Maintenance', icon: 'Wrench' },
+    { path: '/notifications', label: 'Notifications', icon: 'Bell' },
+  ],
+  faculte: [
+    { path: '/', label: 'Tableau de bord', icon: 'LayoutDashboard' },
+    { path: '/repartition-salles', label: 'Répartition des salles', icon: 'Building2' },
+    { path: '/arbitrages', label: 'Arbitrages', icon: 'Scale' },
+    { path: '/salles', label: 'Salles', icon: 'Building2' },
+    { path: '/calendrier', label: 'Calendrier', icon: 'CalendarDays' },
     { path: '/notifications', label: 'Notifications', icon: 'Bell' },
   ],
   rectorat: [
     { path: '/', label: 'Vue globale', icon: 'LayoutDashboard' },
     { path: '/salles', label: 'Salles', icon: 'Building2' },
+    { path: '/arbitrages', label: 'Arbitrages', icon: 'Scale' },
     { path: '/calendrier', label: 'Calendrier', icon: 'CalendarDays' },
     { path: '/regles-priorite', label: 'Règles de priorité', icon: 'SlidersHorizontal' },
     { path: '/maintenance', label: 'Pannes & Maintenance', icon: 'Wrench' },
@@ -170,6 +184,7 @@ export function getDemoCredentials(entryGroupId, adminRole = 'chef_departement')
     enseignant: 'enseignant@demo.dz',
     ats: 'ats@demo.dz',
     chef_departement: 'chef_departement@demo.dz',
+    faculte: 'doyen@demo.dz',
     rectorat: 'rectorat@demo.dz',
   }
   const demoPassword = import.meta.env.VITE_DEMO_PASSWORD || 'Demo2026!'
@@ -477,6 +492,23 @@ export async function getRoomUpcomingBookings(roomId) {
   return data || []
 }
 
+export async function getSlotOccupyingBookings(roomId, startIso, endIso) {
+  if (!roomId || !startIso || !endIso) return []
+  await requireSession()
+
+  const { data, error } = await supabase
+    .from('bookings')
+    .select('id, usage, status, start_at, end_at')
+    .eq('room_id', Number(roomId))
+    .in('status', ['en_attente', 'confirmee'])
+    .lt('start_at', endIso)
+    .gt('end_at', startIso)
+    .order('start_at', { ascending: true })
+
+  if (error) return []
+  return data || []
+}
+
 export async function requestBooking({
   room,
   start,
@@ -514,10 +546,11 @@ export async function getMyBookings(user) {
   const { data, error } = await supabase
     .from('bookings')
     .select(
-      'id, room_id, start_at, end_at, purpose, usage, headcount, status, decision_reason, rooms(code, level, buildings(name))',
+      'id, room_id, start_at, end_at, purpose, usage, headcount, status, decision_reason, created_at, rooms(code, level, buildings(name))',
     )
     .eq('requester_id', session.user.id)
-    .order('start_at', { ascending: false })
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
 
   if (error) {
     throw new Error(`Impossible de charger vos réservations : ${error.message}`)
@@ -1018,4 +1051,348 @@ export async function getCalendarBookings({
     decision_reason: row.decision_reason || '',
     created_at: row.created_at,
   }))
+}
+
+export async function getArbitrages() {
+  await requireSession()
+
+  const { data, error } = await supabase.rpc('list_arbitrages')
+  if (error) {
+    // Fallback sur list_pending_requests si la migration 006 n'est pas encore appliquée
+    const pending = await getPendingValidationRequests()
+    return pending.filter((r) => r.status === 'arbitrage')
+  }
+
+  return (data || []).map((row) => ({
+    id: row.booking_id,
+    booking_id: row.booking_id,
+    status: row.status,
+    usage: row.usage,
+    priority_rank: row.priority_rank,
+    requester_id: row.requester_id,
+    requester_name: row.requester_name,
+    requester_role: row.requester_role,
+    requester_entity_id: row.requester_entity_id || null,
+    requester_entity_name: row.requester_entity_name || '',
+    room_id: row.room_id,
+    room_code: row.room_code,
+    building_name: row.building_name,
+    room_entity_id: row.room_entity_id || null,
+    room_entity_name: row.room_entity_name || '',
+    room_entity_kind: row.room_entity_kind || '',
+    is_inter_department: Boolean(row.is_inter_department),
+    start_at: row.start_at,
+    end_at: row.end_at,
+    purpose: row.purpose || '',
+    headcount: row.headcount,
+    equipment: row.equipment || [],
+    created_at: row.created_at,
+    displaced_booking: row.displaced_booking_id
+      ? {
+          id: row.displaced_booking_id,
+          requester_name: row.displaced_owner_name || 'Demandeur',
+          requester_role: row.displaced_owner_role || null,
+          entity_id: row.displaced_entity_id || null,
+          entity_name: row.displaced_entity_name || '',
+          usage: row.displaced_usage,
+          priority_rank: row.displaced_priority_rank,
+          purpose: row.displaced_purpose || 'Réservation existante',
+          headcount: row.displaced_headcount ?? '—',
+          status: row.displaced_status || 'confirmee',
+          start_at: row.displaced_start_at,
+          end_at: row.displaced_end_at,
+        }
+      : null,
+  }))
+}
+
+export async function resolveArbitration(bookingId, approve, reason = '') {
+  await requireSession()
+
+  const trimmedReason = (reason || '').trim()
+  if (!trimmedReason) {
+    throw new Error('Un motif est obligatoire pour trancher un arbitrage.')
+  }
+
+  const { error } = await supabase.rpc('resolve_arbitration', {
+    p_id: bookingId,
+    p_approve: approve,
+    p_reason: trimmedReason,
+  })
+
+  if (error) {
+    throw new Error(`Impossible d’enregistrer l’arbitrage : ${error.message}`)
+  }
+
+  return true
+}
+
+export async function listEntities() {
+  await requireSession()
+
+  const { data, error } = await supabase
+    .from('entities')
+    .select('id, name, kind')
+    .order('name')
+
+  if (error) {
+    throw new Error(`Impossible de charger les entités : ${error.message}`)
+  }
+
+  return data || []
+}
+
+export async function listAdminRooms() {
+  await requireSession()
+
+  const { data, error } = await supabase
+    .from('rooms')
+    .select(
+      'id, code, building_id, level, type, capacity_nominal, capacity_max, equipment, entity_id, status, buildings(name), entities(name)',
+    )
+    .order('code')
+
+  if (error) {
+    throw new Error(`Impossible de charger les salles : ${error.message}`)
+  }
+
+  return (data || []).map((r) => ({
+    id: r.id,
+    code: r.code,
+    building_id: r.building_id,
+    building_name: r.buildings?.name || 'Campus',
+    level: r.level,
+    type: r.type,
+    type_label: TYPE_CODE_TO_LABEL[r.type] || r.type,
+    capacity_nominal: r.capacity_nominal,
+    capacity_max: r.capacity_max,
+    equipment: r.equipment || [],
+    equipment_labels: (r.equipment || []).map((eq) => EQUIP_CODE_TO_LABEL[eq] || eq),
+    entity_id: r.entity_id,
+    entity_name: r.entities?.name || 'Non affectée',
+    status: r.status,
+  }))
+}
+
+export async function createRoom(payload) {
+  await requireSession()
+
+  const { data, error } = await supabase
+    .from('rooms')
+    .insert({
+      code: payload.code.trim(),
+      building_id: Number(payload.building_id),
+      level: Number(payload.level),
+      type: payload.type,
+      capacity_nominal: Number(payload.capacity_nominal),
+      capacity_max: Number(payload.capacity_max),
+      equipment: payload.equipment || [],
+      entity_id: payload.entity_id ? Number(payload.entity_id) : null,
+      status: payload.status || 'disponible',
+    })
+    .select()
+    .single()
+
+  if (error) {
+    throw new Error(`Impossible de créer la salle : ${error.message}`)
+  }
+
+  return data
+}
+
+export async function updateRoom(roomId, payload) {
+  await requireSession()
+
+  const { data, error } = await supabase
+    .from('rooms')
+    .update({
+      code: payload.code.trim(),
+      building_id: Number(payload.building_id),
+      level: Number(payload.level),
+      type: payload.type,
+      capacity_nominal: Number(payload.capacity_nominal),
+      capacity_max: Number(payload.capacity_max),
+      equipment: payload.equipment || [],
+      entity_id: payload.entity_id ? Number(payload.entity_id) : null,
+      status: payload.status || 'disponible',
+    })
+    .eq('id', Number(roomId))
+    .select()
+    .single()
+
+  if (error) {
+    throw new Error(`Impossible de mettre à jour la salle : ${error.message}`)
+  }
+
+  return data
+}
+
+export async function assignRoomsToEntity(roomIds, entityId, reason = '') {
+  await requireSession()
+
+  const { data, error } = await supabase.rpc('assign_rooms_entity', {
+    p_room_ids: (roomIds || []).map(Number),
+    p_entity_id: Number(entityId),
+    p_reason: (reason || '').trim() || null,
+  })
+
+  if (error) {
+    throw new Error(`Impossible d’affecter les salles : ${error.message}`)
+  }
+
+  return data
+}
+
+export async function getDoyenDashboard() {
+  await requireSession()
+
+  const { data, error } = await supabase.rpc('get_doyen_dashboard')
+  if (error) {
+    throw new Error(`Impossible de charger le tableau de bord du doyen : ${error.message}`)
+  }
+
+  return data
+}
+
+export const ACADEMIC_YEARS = ['L1', 'L2', 'L3', 'M1', 'M2']
+
+export const DAYS_OF_WEEK = [
+  { value: 0, label: 'Dimanche' },
+  { value: 1, label: 'Lundi' },
+  { value: 2, label: 'Mardi' },
+  { value: 3, label: 'Mercredi' },
+  { value: 4, label: 'Jeudi' },
+]
+
+export async function listBuildings() {
+  await requireSession()
+
+  const { data, error } = await supabase
+    .from('buildings')
+    .select('id, name')
+    .order('name')
+
+  if (error || !data || data.length === 0) {
+    return BUILDING_LIST
+  }
+
+  return data
+}
+
+export async function listDepartmentRooms(entityId) {
+  await requireSession()
+
+  let query = supabase
+    .from('rooms')
+    .select(
+      'id, code, building_id, level, type, capacity_nominal, capacity_max, equipment, entity_id, status, buildings(name)',
+    )
+    .order('code')
+
+  if (entityId) {
+    query = query.eq('entity_id', Number(entityId))
+  }
+
+  const { data, error } = await query
+  if (error) {
+    throw new Error(`Impossible de charger les salles du département : ${error.message}`)
+  }
+
+  return (data || []).map((r) => ({
+    id: r.id,
+    code: r.code,
+    building_id: r.building_id,
+    building_name: r.buildings?.name || 'Campus',
+    level: r.level,
+    type: r.type,
+    type_label: TYPE_CODE_TO_LABEL[r.type] || r.type,
+    capacity_nominal: r.capacity_nominal,
+    capacity_max: r.capacity_max,
+    equipment: r.equipment || [],
+    equipment_labels: (r.equipment || []).map((eq) => EQUIP_CODE_TO_LABEL[eq] || eq),
+    entity_id: r.entity_id,
+    status: r.status,
+  }))
+}
+
+export async function listDepartmentTeachers() {
+  await requireSession()
+
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, full_name, entity_id')
+    .eq('role', 'enseignant')
+    .order('full_name')
+
+  if (error) return []
+  return data || []
+}
+
+export async function listDepartmentAllocations(entityId) {
+  await requireSession()
+
+  let query = supabase
+    .from('department_room_allocations')
+    .select(
+      'id, room_id, entity_id, specialty, academic_year, subject_name, teacher_id, day_of_week, start_time, end_time, notes, created_at, rooms(code, type, capacity_nominal, capacity_max, buildings(name)), teacher:profiles!department_room_allocations_teacher_id_fkey(full_name)',
+    )
+    .order('academic_year')
+    .order('specialty')
+    .order('created_at', { ascending: false })
+
+  if (entityId) {
+    query = query.eq('entity_id', Number(entityId))
+  }
+
+  const { data, error } = await query
+  if (error) {
+    throw new Error(`Impossible de charger les affectations : ${error.message}`)
+  }
+
+  return (data || []).map((row) => ({
+    ...row,
+    room_code: row.rooms?.code || `#${row.room_id}`,
+    room_type_label: TYPE_CODE_TO_LABEL[row.rooms?.type] || row.rooms?.type || '',
+    building_name: row.rooms?.buildings?.name || 'Campus',
+    teacher_name: row.teacher?.full_name || 'Non précisé',
+  }))
+}
+
+export async function assignDepartmentRoomCourse(payload) {
+  await requireSession()
+
+  const { data, error } = await supabase.rpc('assign_department_room_course', {
+    p_room_id: Number(payload.room_id),
+    p_specialty: payload.specialty,
+    p_academic_year: payload.academic_year,
+    p_subject_name: payload.subject_name,
+    p_teacher_id: payload.teacher_id || null,
+    p_day_of_week:
+      payload.day_of_week !== '' && payload.day_of_week !== null && payload.day_of_week !== undefined
+        ? Number(payload.day_of_week)
+        : null,
+    p_start_time: payload.start_time || null,
+    p_end_time: payload.end_time || null,
+    p_notes: payload.notes || null,
+  })
+
+  if (error) {
+    throw new Error(`Impossible d’enregistrer l’affectation : ${error.message}`)
+  }
+
+  return data
+}
+
+export async function removeDepartmentRoomAllocation(allocationId) {
+  await requireSession()
+
+  const { error } = await supabase.rpc('remove_department_room_allocation', {
+    p_id: Number(allocationId),
+  })
+
+  if (error) {
+    throw new Error(`Impossible de supprimer l’affectation : ${error.message}`)
+  }
+
+  return true
 }

@@ -48,11 +48,13 @@ export default function CalendarEventDrawer({ booking, user, onClose }) {
   const canViewDetails =
     booking.requester_id === user?.id ||
     user?.role === 'ats' ||
+    user?.role === 'faculte' ||
     user?.role === 'rectorat' ||
     (user?.role === 'chef_departement' && booking.entity_id === user?.entity_id)
 
   const isManager =
     user?.role === 'ats' ||
+    user?.role === 'faculte' ||
     user?.role === 'rectorat' ||
     user?.role === 'chef_departement'
 

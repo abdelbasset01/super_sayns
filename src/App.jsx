@@ -2,16 +2,21 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { GuestOnly, RequireAuth, RoleRoute } from './components/auth/RouteGuards'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import AppLayout from './layouts/AppLayout'
+import ArbitragesPage from './pages/ArbitragesPage'
 import CalendarPage from './pages/CalendarPage'
 import DashboardPage from './pages/DashboardPage'
+import DepartmentCoursesPage from './pages/DepartmentCoursesPage'
+import DepartmentRoomsPage from './pages/DepartmentRoomsPage'
 import LoginPage from './pages/LoginPage'
 import MaintenancePage from './pages/MaintenancePage'
+import ManageRoomsPage from './pages/ManageRoomsPage'
 import ModulePlaceholderPage from './pages/ModulePlaceholderPage'
 import MyBookingsPage from './pages/MyBookingsPage'
 import NotFoundPage from './pages/NotFoundPage'
 import NotificationsPage from './pages/NotificationsPage'
 import ReportBreakdownPage from './pages/ReportBreakdownPage'
 import RequestsPage from './pages/RequestsPage'
+import RoomDistributionPage from './pages/RoomDistributionPage'
 import RoomsPage from './pages/RoomsPage'
 
 const ROLE_ROUTES = [
@@ -32,53 +37,38 @@ const ROLE_ROUTES = [
   },
   {
     path: 'calendrier',
-    allowedRoles: ['enseignant', 'chef_departement', 'ats', 'rectorat'],
+    allowedRoles: ['enseignant', 'chef_departement', 'ats', 'faculte', 'rectorat'],
     element: <CalendarPage />,
+  },
+  {
+    path: 'repartition-salles',
+    allowedRoles: ['faculte', 'rectorat'],
+    element: <RoomDistributionPage />,
   },
   {
     path: 'affectation-cours',
     allowedRoles: ['chef_departement'],
-    element: (
-      <ModulePlaceholderPage
-        title="Affectation des cours"
-        description="Attribution des salles aux enseignements du département."
-      />
-    ),
+    element: <DepartmentCoursesPage />,
   },
   {
     path: 'salles-departement',
     allowedRoles: ['chef_departement'],
-    element: (
-      <ModulePlaceholderPage
-        title="Salles du département"
-        description="Liste et plan par bâtiment des salles affectées au département."
-      />
-    ),
+    element: <DepartmentRoomsPage />,
   },
   {
     path: 'demandes-a-valider',
-    allowedRoles: ['chef_departement'],
+    allowedRoles: ['chef_departement', 'ats', 'faculte'],
     element: <RequestsPage />,
   },
   {
     path: 'arbitrages',
-    allowedRoles: ['chef_departement'],
-    element: (
-      <ModulePlaceholderPage
-        title="Arbitrages"
-        description="Traitement des conflits de priorité entre demandes et réservations existantes."
-      />
-    ),
+    allowedRoles: ['ats', 'chef_departement', 'faculte', 'rectorat'],
+    element: <ArbitragesPage />,
   },
   {
     path: 'salles',
-    allowedRoles: ['rectorat'],
-    element: (
-      <ModulePlaceholderPage
-        title="Salles"
-        description="Référentiel global des salles de l’université."
-      />
-    ),
+    allowedRoles: ['ats', 'faculte', 'rectorat'],
+    element: <ManageRoomsPage />,
   },
   {
     path: 'maintenance',

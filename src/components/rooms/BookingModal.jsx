@@ -1,14 +1,20 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Button from '../ui/Button'
 import { FormField, SelectInput, TextInput } from '../ui/FormField'
 import Modal from '../ui/Modal'
 import PriorityBadge from '../ui/PriorityBadge'
+import StatusBadge from '../ui/StatusBadge'
 import { useAuth } from '../../context/AuthContext'
-import { EQUIPMENT_OPTIONS_LIST, requestBooking } from '../../lib/api'
+import {
+  EQUIPMENT_OPTIONS_LIST,
+  getSlotOccupyingBookings,
+  requestBooking,
+} from '../../lib/api'
 import {
   getAllowedPrioritiesForRole,
   getDefaultUsageForRole,
+  getPriorityByUsage,
 } from '../../lib/priorities'
 
 function formatAlternativeSlot(startIso, endIso) {
@@ -53,8 +59,30 @@ export default function BookingModal({
   const [submitting, setSubmitting] = useState(false)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
+  const [occupyingBookings, setOccupyingBookings] = useState([])
+
+  useEffect(() => {
+    if (!room || !date || !startTime || !endTime) {
+      setOccupyingBookings([])
+      return undefined
+    }
+    let active = true
+    const startIso = `${date}T${startTime}:00`
+    const endIso = `${date}T${endTime}:00`
+    getSlotOccupyingBookings(room.room_id, startIso, endIso).then((rows) => {
+      if (active) setOccupyingBookings(rows)
+    })
+    return () => {
+      active = false
+    }
+  }, [room, date, startTime, endTime])
 
   if (!room) return null
+
+  const primaryOccupant = occupyingBookings[0] || null
+  const primaryOccupantPriority = primaryOccupant
+    ? getPriorityByUsage(primaryOccupant.usage)
+    : null
 
   const toggleEquipment = (code) => {
     setEquipment((prev) =>
@@ -90,7 +118,11 @@ export default function BookingModal({
         idempotencyKey: `ui-${user?.id || 'anon'}-${room.room_id}-${startIso}-${Date.now()}`,
         user,
       })
-      setResult(res)
+      setResult({
+        ...res,
+        bookedRoomCode: room.code,
+        bookedSlotLabel: `${date}, ${startTime}–${endTime}`,
+      })
       if (
         res.status === 'en_attente' ||
         res.status === 'confirmee' ||
@@ -120,7 +152,11 @@ export default function BookingModal({
         idempotencyKey: `alt-${user?.id || 'anon'}-${alt.room_id}-${alt.start}-${Date.now()}`,
         user,
       })
-      setResult(res)
+      setResult({
+        ...res,
+        bookedRoomCode: alt.code,
+        bookedSlotLabel: formatAlternativeSlot(alt.start, alt.end),
+      })
       if (
         res.status === 'en_attente' ||
         res.status === 'confirmee' ||
@@ -141,7 +177,27 @@ export default function BookingModal({
       result.status === 'confirmee' ||
       result.status === 'arbitrage')
   const isRefused =
-    result && (result.status === 'refuse' || result.status === 'conflit')
+    result &&
+    (result.status === 'refuse' ||
+      result.status === 'refusee' ||
+      result.status === 'conflit')
+
+  const resultStatusMeta =
+    result?.status === 'confirmee'
+      ? { label: 'Confirmée', tone: 'success', defaultMessage: 'Réservation confirmée.' }
+      : result?.status === 'arbitrage'
+        ? {
+            label: 'Arbitrage',
+            tone: 'warning',
+            defaultMessage:
+              'Créneau occupé par une réservation moins prioritaire : demande envoyée en arbitrage.',
+          }
+        : {
+            label: 'En attente',
+            tone: 'warning',
+            defaultMessage:
+              'Demande envoyée au responsable, en attente de validation.',
+          }
 
   return (
     <Modal
@@ -152,27 +208,39 @@ export default function BookingModal({
     >
       {isSuccess ? (
         <div className="space-y-4 text-left text-xs">
-          <div className="rounded border border-[var(--color-status-success-border)] bg-[var(--color-status-success-bg)] p-3.5 text-[var(--color-status-success-text)]">
+          <div
+            className={`rounded border p-3.5 ${
+              result.status === 'confirmee'
+                ? 'border-[var(--color-status-success-border)] bg-[var(--color-status-success-bg)] text-[var(--color-status-success-text)]'
+                : 'border-[var(--color-status-warning-border)] bg-[var(--color-status-warning-bg)] text-[var(--color-status-warning-text)]'
+            }`}
+          >
             <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge label={resultStatusMeta.label} tone={resultStatusMeta.tone} />
               <PriorityBadge usage={result.usage || usage} />
               <span className="text-[11px] font-medium">
                 Référence #{result.booking_id}
               </span>
             </div>
             <p className="mt-2 text-sm font-semibold">
-              {result.status === 'arbitrage'
-                ? result.message
-                : 'Demande envoyée au chef de département, en attente de validation'}
+              {result.message || resultStatusMeta.defaultMessage}
             </p>
             <p className="mt-1">
-              {room.code} ({date}, {startTime}–{endTime})
+              {result.bookedRoomCode || room.code} ({result.bookedSlotLabel || `${date}, ${startTime}–${endTime}`})
             </p>
           </div>
 
           <div className="flex flex-wrap justify-end gap-2">
-            <Link to="/mes-reservations" onClick={onClose}>
+            <Link
+              to={
+                result?.booking_id
+                  ? `/mes-reservations?highlight=${result.booking_id}`
+                  : '/mes-reservations'
+              }
+              onClick={onClose}
+            >
               <Button variant="secondary" size="sm">
-                Voir mes réservations
+                Voir dans Mes réservations
               </Button>
             </Link>
             <Button variant="primary" size="sm" onClick={onClose}>
@@ -197,8 +265,18 @@ export default function BookingModal({
                 role="alert"
                 className="rounded border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] px-3 py-2.5 text-[var(--color-status-danger-text)]"
               >
-                <p className="font-semibold">Demande refusée</p>
-                <p className="mt-0.5">{result.message}</p>
+                <div className="flex items-center gap-2">
+                  <StatusBadge
+                    label={result.status === 'conflit' ? 'Conflit' : 'Refusée'}
+                    tone="danger"
+                  />
+                  <p className="font-semibold">
+                    {result.status === 'conflit'
+                      ? 'Créneau indisponible'
+                      : 'Demande refusée'}
+                  </p>
+                </div>
+                <p className="mt-1">{result.message}</p>
               </div>
 
               {Array.isArray(result.alternatives) &&
@@ -215,7 +293,9 @@ export default function BookingModal({
                         >
                           <div>
                             <p className="font-semibold text-[var(--color-text-primary)]">
-                              {alt.code} — {alt.building} ({alt.floor})
+                              {alt.code}
+                              {alt.building ? ` — ${alt.building}` : ''}
+                              {alt.floor ? ` (${alt.floor})` : ''}
                             </p>
                             <p className="text-[11px] tabular-nums text-[var(--color-text-secondary)]">
                               {alt.kind === 'autre_salle'
@@ -258,6 +338,24 @@ export default function BookingModal({
               </dd>
             </div>
           </dl>
+
+          {(room.availability === 'occupe' || occupyingBookings.length > 0) && (
+            <div
+              role="note"
+              className="rounded border border-[var(--color-status-warning-border)] bg-[var(--color-status-warning-bg)] px-3 py-2.5 text-[var(--color-status-warning-text)]"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                {primaryOccupant && (
+                  <PriorityBadge usage={primaryOccupant.usage} />
+                )}
+                <p className="font-medium">
+                  {primaryOccupantPriority
+                    ? `Ce créneau est déjà réservé (priorité ${primaryOccupantPriority.rank} – ${primaryOccupantPriority.label.toLowerCase()}). Une demande de priorité supérieure sera soumise à arbitrage.`
+                    : 'Ce créneau est déjà réservé. Une demande de priorité supérieure sera soumise à arbitrage.'}
+                </p>
+              </div>
+            </div>
+          )}
 
           <FormField
             label="Type d’usage et priorité"
@@ -302,7 +400,16 @@ export default function BookingModal({
               />
             </FormField>
 
-            <FormField label="Effectif" htmlFor="bk-headcount" required>
+            <FormField
+              label="Effectif"
+              htmlFor="bk-headcount"
+              required
+              error={
+                Number(headcount) > room.capacity_max
+                  ? `Dépasse la capacité max (${room.capacity_max} pl.) : la demande sera refusée avec proposition d’alternatives.`
+                  : undefined
+              }
+            >
               <TextInput
                 id="bk-headcount"
                 type="number"

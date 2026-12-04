@@ -14,6 +14,7 @@ import StatusBadge from '../components/ui/StatusBadge'
 import {
   EQUIPMENT_OPTIONS_LIST,
   getSearchBuildings,
+  listBuildings,
   ROOM_TYPE_OPTIONS,
   roomAvailability,
 } from '../lib/api'
@@ -42,7 +43,7 @@ const TILE_STATUS_CLASSES = {
 }
 
 export default function RoomsPage() {
-  const buildings = useMemo(() => getSearchBuildings(), [])
+  const [buildings, setBuildings] = useState(() => getSearchBuildings())
 
   // Filtres
   const [date, setDate] = useState(getDefaultDate)
@@ -56,9 +57,22 @@ export default function RoomsPage() {
 
   // Affichage et données
   const [viewMode, setViewMode] = useState('liste')
-  const [planBuildingName, setPlanBuildingName] = useState(
-    buildings[0]?.name || '',
-  )
+  const [planBuildingName, setPlanBuildingName] = useState('')
+
+  useEffect(() => {
+    let active = true
+    listBuildings()
+      .then((rows) => {
+        if (active && rows.length > 0) {
+          setBuildings(rows)
+          setPlanBuildingName((prev) => prev || rows[0].name)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
   const [rooms, setRooms] = useState([])
   const [loading, setLoading] = useState(true)
   const [searchError, setSearchError] = useState('')
@@ -236,6 +250,34 @@ export default function RoomsPage() {
         const meta =
           AVAILABILITY_BADGE[room.availability] || AVAILABILITY_BADGE.libre
         return <StatusBadge label={meta.label} tone={meta.tone} />
+      },
+    },
+    {
+      key: 'actions',
+      label: 'Action',
+      align: 'right',
+      render: (room) => {
+        if (room.availability === 'maintenance') {
+          return (
+            <span className="text-[11px] text-[var(--color-text-muted)]">
+              —
+            </span>
+          )
+        }
+        const isOccupied = room.availability === 'occupe'
+        return (
+          <Button
+            type="button"
+            variant={isOccupied ? 'secondary' : 'primary'}
+            size="sm"
+            onClick={(e) => {
+              e.stopPropagation()
+              setBookingRoom(room)
+            }}
+          >
+            {isOccupied ? 'Demander ce créneau' : 'Réserver'}
+          </Button>
+        )
       },
     },
   ]
@@ -502,27 +544,55 @@ export default function RoomsPage() {
                       const tileTone =
                         TILE_STATUS_CLASSES[room.availability] ||
                         TILE_STATUS_CLASSES.libre
+                      const isMaintenance = room.availability === 'maintenance'
+                      const isOccupied = room.availability === 'occupe'
                       return (
-                        <button
+                        <div
                           key={room.room_id}
-                          type="button"
+                          role="button"
+                          tabIndex={0}
                           onClick={() => setSelectedRoom(room)}
-                          className={`rounded border p-3 text-left transition-colors hover:opacity-90 ${tileTone}`}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault()
+                              setSelectedRoom(room)
+                            }
+                          }}
+                          className={`flex cursor-pointer flex-col justify-between rounded border p-3 text-left transition-colors hover:opacity-95 ${tileTone}`}
                         >
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="text-sm font-semibold">
-                              {room.code}
-                            </span>
-                            <span className="rounded border border-current/25 bg-white/75 px-1.5 py-0.5 text-[11px] font-semibold">
-                              {badge.label}
-                            </span>
+                          <div>
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="text-sm font-semibold">
+                                {room.code}
+                              </span>
+                              <span className="rounded border border-current/25 bg-white/75 px-1.5 py-0.5 text-[11px] font-semibold">
+                                {badge.label}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-xs">{room.type_label}</p>
+                            <p className="mt-1 text-[11px] tabular-nums">
+                              {room.capacity_nominal} places (max{' '}
+                              {room.capacity_max})
+                            </p>
                           </div>
-                          <p className="mt-1 text-xs">{room.type_label}</p>
-                          <p className="mt-1 text-[11px] tabular-nums">
-                            {room.capacity_nominal} places (max{' '}
-                            {room.capacity_max})
-                          </p>
-                        </button>
+
+                          {!isMaintenance && (
+                            <div className="mt-3 pt-2 border-t border-current/15">
+                              <Button
+                                type="button"
+                                variant={isOccupied ? 'secondary' : 'primary'}
+                                size="sm"
+                                className="w-full justify-center"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setBookingRoom(room)
+                                }}
+                              >
+                                {isOccupied ? 'Demander ce créneau' : 'Réserver'}
+                              </Button>
+                            </div>
+                          )}
+                        </div>
                       )
                     })}
                   </div>
