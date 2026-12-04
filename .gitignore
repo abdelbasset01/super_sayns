@@ -1,4 +1,10 @@
-# Logs
+# Environment secrets
+.env
+.env.*
+!.env.example
+*.local
+
+# Dependencies & build output
 logs
 *.log
 npm-debug.log*
@@ -7,21 +13,24 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
-*.local
-.env
-.env.*
-!.env.example
+node_modules/
+dist/
+dist-ssr/
+build/
+
+# Supabase local temp files
+.supabase/
+
+# Archives locales
 super_sayns-main.zip
 super_sayns-main/
 
-# Editor directories and files
+# OS / Editor
 .vscode/*
 !.vscode/extensions.json
 .idea
 .DS_Store
+Thumbs.db
 *.suo
 *.ntvs*
 *.njsproj
