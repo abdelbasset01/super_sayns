@@ -133,7 +133,6 @@ export const ROLE_NAVIGATION = {
   ats: [
     { path: '/', label: 'Tableau de bord', icon: 'LayoutDashboard' },
     { path: '/maintenance', label: 'Pannes & Maintenance', icon: 'Wrench' },
-    { path: '/signaler-panne', label: 'Signaler une panne', icon: 'AlertTriangle' },
     { path: '/notifications', label: 'Notifications', icon: 'Bell' },
   ],
   rectorat: [

@@ -33,7 +33,7 @@ const ROLE_ROUTES = [
   },
   {
     path: 'signaler-panne',
-    allowedRoles: ['etudiant', 'enseignant', 'ats', 'chef_departement', 'rectorat'],
+    allowedRoles: ['etudiant', 'enseignant', 'chef_departement', 'rectorat'],
     element: <ReportBreakdownPage />,
   },
   {

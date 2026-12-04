@@ -4,12 +4,13 @@ import RoomSearchSelect from '../components/breakdown/RoomSearchSelect'
 import TicketDetailDrawer from '../components/breakdown/TicketDetailDrawer'
 import Button from '../components/ui/Button'
 import EmptyState from '../components/ui/EmptyState'
-import { FormField, TextareaInput } from '../components/ui/FormField'
+import { FormField, SelectInput, TextareaInput } from '../components/ui/FormField'
 import PageHeader from '../components/ui/PageHeader'
 import StatusBadge from '../components/ui/StatusBadge'
 import { useAuth } from '../context/AuthContext'
 import {
   getBreakdownRooms,
+  getMaintenanceCategories,
   getMyBreakdownReports,
   reportBreakdown,
   uploadBreakdownPhotos,
@@ -38,11 +39,13 @@ export default function ReportBreakdownPage() {
   const { user } = useAuth()
 
   const [rooms, setRooms] = useState([])
+  const [categories, setCategories] = useState([])
   const [myTickets, setMyTickets] = useState([])
   const [loadingTickets, setLoadingTickets] = useState(true)
 
   // État du formulaire
   const [selectedRoomId, setSelectedRoomId] = useState('')
+  const [selectedCategoryId, setSelectedCategoryId] = useState('')
   const [description, setDescription] = useState('')
   const [urgency, setUrgency] = useState('Normale')
   const [photos, setPhotos] = useState([])
@@ -60,19 +63,23 @@ export default function ReportBreakdownPage() {
   const [activeTicket, setActiveTicket] = useState(null)
 
   const submittingRef = useRef(false)
+  const idempotencyKeyRef = useRef(null)
   const cameraInputRef = useRef(null)
   const galleryInputRef = useRef(null)
 
   useEffect(() => {
     let active = true
-    Promise.all([getBreakdownRooms(), getMyBreakdownReports(user)]).then(
-      ([roomRows, ticketRows]) => {
-        if (!active) return
-        setRooms(roomRows)
-        setMyTickets(ticketRows)
-        setLoadingTickets(false)
-      },
-    )
+    Promise.all([
+      getBreakdownRooms(),
+      getMaintenanceCategories(),
+      getMyBreakdownReports(user),
+    ]).then(([roomRows, catRows, ticketRows]) => {
+      if (!active) return
+      setRooms(roomRows)
+      setCategories(catRows)
+      setMyTickets(ticketRows)
+      setLoadingTickets(false)
+    })
     return () => {
       active = false
     }
@@ -127,6 +134,7 @@ export default function ReportBreakdownPage() {
 
   const resetForm = () => {
     setSelectedRoomId('')
+    setSelectedCategoryId('')
     setDescription('')
     setUrgency('Normale')
     setPhotos([])
@@ -135,12 +143,16 @@ export default function ReportBreakdownPage() {
     setSubmitError('')
     setUploadProgress(null)
     setConfirmedTicket(null)
+    idempotencyKeyRef.current = null
   }
 
   const validateForm = () => {
     const errors = {}
     if (!selectedRoomId) {
       errors.room = 'Veuillez sélectionner une salle.'
+    }
+    if (categories.length > 0 && !selectedCategoryId) {
+      errors.category = 'Veuillez sélectionner une catégorie de panne.'
     }
     if (description.trim().length < MIN_DESCRIPTION_LENGTH) {
       errors.description = `La description doit contenir au moins ${MIN_DESCRIPTION_LENGTH} caractères.`
@@ -162,6 +174,12 @@ export default function ReportBreakdownPage() {
     submittingRef.current = true
     setSubmitting(true)
     setUploadProgress(photos.length > 0 ? 0 : null)
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current =
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `brk-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    }
 
     try {
       let photoPaths = []
@@ -177,14 +195,18 @@ export default function ReportBreakdownPage() {
         urgency,
         photoPaths,
         user,
+        selectedCategoryId || null,
+        idempotencyKeyRef.current,
       )
 
+      idempotencyKeyRef.current = null
       setConfirmedTicket(createdTicket)
       const updatedTickets = await getMyBreakdownReports(user)
       setMyTickets(updatedTickets)
 
       // Nettoyage des champs après succès
       setSelectedRoomId('')
+      setSelectedCategoryId('')
       setDescription('')
       setUrgency('Normale')
       setPhotos([])
@@ -242,9 +264,20 @@ export default function ReportBreakdownPage() {
               <div>
                 <dt className="text-[var(--color-text-muted)]">Date et heure</dt>
                 <dd className="mt-0.5 font-medium tabular-nums text-[var(--color-text-primary)]">
-                  {confirmedTicket.created_at}
+                  {confirmedTicket.created_at || 'À l’instant'}
                 </dd>
               </div>
+              {confirmedTicket.assignment && (
+                <div>
+                  <dt className="text-[var(--color-text-muted)]">
+                    Intervenant assigné
+                  </dt>
+                  <dd className="mt-0.5 font-medium text-[var(--color-text-primary)]">
+                    {confirmedTicket.assigned_fixer_name ||
+                      'En attente d’affectation'}
+                  </dd>
+                </div>
+              )}
             </dl>
 
             <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--color-border)] pt-3.5">
@@ -293,6 +326,33 @@ export default function ReportBreakdownPage() {
                 error={fieldErrors.room}
               />
             </FormField>
+
+            {/* 1b. Catégorie de panne */}
+            {categories.length > 0 && (
+              <FormField
+                label="Catégorie de panne"
+                htmlFor="breakdown-category"
+                error={fieldErrors.category}
+                required
+              >
+                <SelectInput
+                  id="breakdown-category"
+                  value={selectedCategoryId}
+                  onChange={(e) => {
+                    setSelectedCategoryId(e.target.value)
+                    setFieldErrors((prev) => ({ ...prev, category: undefined }))
+                  }}
+                  aria-invalid={Boolean(fieldErrors.category)}
+                >
+                  <option value="">Sélectionner une catégorie...</option>
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.name_fr}
+                    </option>
+                  ))}
+                </SelectInput>
+              </FormField>
+            )}
 
             {/* 2. Description */}
             <FormField

@@ -1,5 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Eye, Plus, Wrench } from 'lucide-react'
+import {
+  PhotoLightbox,
+  SignedTicketThumbnail,
+} from '../components/breakdown/PhotoLightbox'
+import TicketDetailDrawer from '../components/breakdown/TicketDetailDrawer'
 import Button from '../components/ui/Button'
 import DataTable from '../components/ui/DataTable'
 import {
@@ -13,12 +18,19 @@ import PageHeader from '../components/ui/PageHeader'
 import Pagination from '../components/ui/Pagination'
 import SearchFilterBar from '../components/ui/SearchFilterBar'
 import StatusBadge from '../components/ui/StatusBadge'
+import { useAuth } from '../context/AuthContext'
 import {
   INITIAL_TICKETS,
   MAINTENANCE_STATUSES,
   URGENCY_META,
 } from '../data/mockMaintenance'
 import { INITIAL_ROOMS } from '../data/mockRooms'
+import {
+  getAtsBreakdownDetail,
+  getAtsBreakdowns,
+  ROLE_LABELS,
+  supabase,
+} from '../lib/api'
 
 const STATUS_TONE = {
   Signalé: 'warning',
@@ -26,7 +38,23 @@ const STATUS_TONE = {
   Planifié: 'accent',
   'En cours': 'danger',
   'En attente de validation': 'warning',
+  Résolu: 'success',
   Clôturé: 'success',
+}
+
+const DB_STATUS_META = {
+  signale: { label: 'Signalé', tone: 'warning' },
+  planifie: { label: 'Planifié', tone: 'accent' },
+  en_cours: { label: 'En cours', tone: 'danger' },
+  resolu: { label: 'Résolu', tone: 'success' },
+  clos: { label: 'Clôturé', tone: 'success' },
+}
+
+const DB_URGENCY_META = {
+  faible: { label: 'Faible', tone: 'neutral' },
+  normale: { label: 'Normale', tone: 'accent' },
+  haute: { label: 'Haute', tone: 'warning' },
+  critique: { label: 'Critique', tone: 'danger' },
 }
 
 const PROGRESS_BY_STATUS = {
@@ -38,9 +66,419 @@ const PROGRESS_BY_STATUS = {
   Clôturé: 100,
 }
 
-const PAGE_SIZE = 6
+const PAGE_SIZE = 8
 
-export default function MaintenancePage() {
+function formatDateTime(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return String(iso)
+  return d.toLocaleString('fr-FR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function AtsLiveMaintenanceView() {
+  const { user } = useAuth()
+  const specializations = user?.specializations || []
+
+  const [tickets, setTickets] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [currentPage, setCurrentPage] = useState(1)
+
+  // Filters
+  const [locationSearch, setLocationSearch] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [assignedFilter, setAssignedFilter] = useState('all')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
+
+  // Detail & Lightbox
+  const [selectedDetail, setSelectedDetail] = useState(null)
+  const [detailError, setDetailError] = useState('')
+  const [lightboxSrc, setLightboxSrc] = useState('')
+
+  const loadBreakdowns = useCallback(async () => {
+    setLoading(true)
+    setLoadError('')
+    try {
+      const fromIso = dateFrom
+        ? new Date(`${dateFrom}T00:00:00`).toISOString()
+        : null
+      const toIso = dateTo
+        ? new Date(`${dateTo}T23:59:59.999`).toISOString()
+        : null
+      const rows = await getAtsBreakdowns({
+        categoryId: categoryFilter === 'all' ? null : Number(categoryFilter),
+        status: statusFilter === 'all' ? null : statusFilter,
+        from: fromIso,
+        to: toIso,
+        assigned: assignedFilter,
+        location: locationSearch.trim() || null,
+      })
+      setTickets(rows)
+    } catch (err) {
+      setLoadError(
+        err.message || 'Impossible de charger les pannes de votre périmètre.',
+      )
+    } finally {
+      setLoading(false)
+    }
+  }, [
+    categoryFilter,
+    statusFilter,
+    assignedFilter,
+    dateFrom,
+    dateTo,
+    locationSearch,
+  ])
+
+  useEffect(() => {
+    loadBreakdowns()
+  }, [loadBreakdowns])
+
+  const totalPages = Math.max(1, Math.ceil(tickets.length / PAGE_SIZE))
+  const safePage = Math.min(currentPage, totalPages)
+  const paginatedTickets = tickets.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE,
+  )
+
+  const hasActiveFilters =
+    Boolean(locationSearch.trim()) ||
+    categoryFilter !== 'all' ||
+    statusFilter !== 'all' ||
+    assignedFilter !== 'all' ||
+    Boolean(dateFrom) ||
+    Boolean(dateTo)
+
+  const handleReset = () => {
+    setLocationSearch('')
+    setCategoryFilter('all')
+    setStatusFilter('all')
+    setAssignedFilter('all')
+    setDateFrom('')
+    setDateTo('')
+    setCurrentPage(1)
+  }
+
+  const handleOpenDetail = async (ticket) => {
+    setDetailError('')
+    const detail = await getAtsBreakdownDetail(ticket.ticket_id)
+    if (!detail) {
+      setDetailError('Signalement introuvable ou hors de votre périmètre (404).')
+      return
+    }
+    setSelectedDetail(detail)
+  }
+
+  const columns = [
+    {
+      key: 'ticket_number',
+      label: 'Ticket & Catégorie',
+      render: (ticket) => (
+        <div>
+          <span className="font-mono font-semibold text-[var(--color-navy)]">
+            {ticket.ticket_number}
+          </span>
+          <p className="mt-0.5 text-[11px] text-[var(--color-text-secondary)]">
+            {ticket.category_name_fr}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: 'reporter_name',
+      label: 'Déclaré par',
+      render: (ticket) => (
+        <div>
+          <p className="font-medium text-[var(--color-text-primary)]">
+            {ticket.reporter_name}
+          </p>
+          <p className="text-[11px] text-[var(--color-text-secondary)]">
+            {ROLE_LABELS[ticket.reporter_role] || ticket.reporter_role}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: 'created_at',
+      label: 'Date & heure',
+      render: (ticket) => (
+        <span className="whitespace-nowrap tabular-nums text-[var(--color-text-secondary)]">
+          {formatDateTime(ticket.created_at)}
+        </span>
+      ),
+    },
+    {
+      key: 'room_code',
+      label: 'Localisation',
+      render: (ticket) => (
+        <div>
+          <span className="font-mono font-semibold text-[var(--color-text-primary)]">
+            {ticket.room_code}
+          </span>
+          <p className="text-[11px] text-[var(--color-text-secondary)]">
+            {ticket.building_name} •{' '}
+            {ticket.room_level === 0 ? 'RDC' : `Étage ${ticket.room_level}`}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: 'photo',
+      label: 'Photo',
+      render: (ticket) => {
+        const photos = ticket.photo_paths || []
+        if (photos.length === 0) {
+          return (
+            <span className="text-[11px] text-[var(--color-text-muted)]">
+              Aucune
+            </span>
+          )
+        }
+        return (
+          <div className="flex items-center gap-1.5">
+            <SignedTicketThumbnail
+              ticketId={ticket.ticket_id}
+              photoPath={photos[0]}
+              alt={`Photo ${ticket.ticket_number}`}
+              className="h-10 w-14"
+              onOpen={(src) => setLightboxSrc(src)}
+            />
+            {photos.length > 1 && (
+              <span className="text-[11px] font-medium text-[var(--color-text-secondary)]">
+                +{photos.length - 1}
+              </span>
+            )}
+          </div>
+        )
+      },
+    },
+    {
+      key: 'assigned_fixer_name',
+      label: 'Intervenant assigné',
+      render: (ticket) =>
+        ticket.assigned_fixer_name ? (
+          <span className="font-medium text-[var(--color-text-primary)]">
+            {ticket.assigned_fixer_name}
+          </span>
+        ) : (
+          <span className="text-[11px] font-medium text-[var(--color-status-warning-text)]">
+            Non assigné
+          </span>
+        ),
+    },
+    {
+      key: 'status',
+      label: 'Statut & Urgence',
+      render: (ticket) => {
+        const st = DB_STATUS_META[ticket.status] || {
+          label: ticket.status,
+          tone: 'neutral',
+        }
+        const urg = DB_URGENCY_META[ticket.urgency] || {
+          label: ticket.urgency,
+          tone: 'neutral',
+        }
+        return (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <StatusBadge label={st.label} tone={st.tone} dot />
+            <StatusBadge label={urg.label} tone={urg.tone} />
+          </div>
+        )
+      },
+    },
+    {
+      key: 'actions',
+      label: 'Actions',
+      align: 'right',
+      render: (ticket) => (
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={(e) => {
+            e.stopPropagation()
+            handleOpenDetail(ticket)
+          }}
+        >
+          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+          Détails
+        </Button>
+      ),
+    },
+  ]
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title="Pannes & Maintenance"
+        subtitle="Signalements filtrés automatiquement selon vos spécialités ATS."
+      />
+
+      {/* Spécialités actives de l'agent ATS */}
+      <div className="flex flex-wrap items-center gap-2 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3.5 py-2.5 text-xs">
+        <span className="font-medium text-[var(--color-text-secondary)]">
+          Vos spécialités :
+        </span>
+        {specializations.length === 0 ? (
+          <span className="text-[var(--color-status-warning-text)]">
+            Aucune spécialité configurée sur votre profil.
+          </span>
+        ) : (
+          specializations.map((spec) => (
+            <StatusBadge key={spec.id} label={spec.name_fr} tone="navy" />
+          ))
+        )}
+      </div>
+
+      {/* Barre de recherche & filtres */}
+      <div className="space-y-2.5">
+        <SearchFilterBar
+          searchValue={locationSearch}
+          onSearchChange={(val) => {
+            setLocationSearch(val)
+            setCurrentPage(1)
+          }}
+          searchPlaceholder="Rechercher par localisation (salle ou bâtiment)..."
+          hasActiveFilters={hasActiveFilters}
+          onReset={handleReset}
+          filters={[
+            {
+              id: 'category',
+              label: 'Filtrer par catégorie',
+              value: categoryFilter,
+              onChange: (val) => {
+                setCategoryFilter(val)
+                setCurrentPage(1)
+              },
+              options: [
+                { value: 'all', label: 'Toutes mes catégories' },
+                ...specializations.map((c) => ({
+                  value: String(c.id),
+                  label: c.name_fr,
+                })),
+              ],
+            },
+            {
+              id: 'status',
+              label: 'Filtrer par statut',
+              value: statusFilter,
+              onChange: (val) => {
+                setStatusFilter(val)
+                setCurrentPage(1)
+              },
+              options: [
+                { value: 'all', label: 'Tous les statuts' },
+                ...Object.entries(DB_STATUS_META).map(([val, meta]) => ({
+                  value: val,
+                  label: meta.label,
+                })),
+              ],
+            },
+            {
+              id: 'assigned',
+              label: 'Filtrer par affectation',
+              value: assignedFilter,
+              onChange: (val) => {
+                setAssignedFilter(val)
+                setCurrentPage(1)
+              },
+              options: [
+                { value: 'all', label: 'Tous (assignés / non assignés)' },
+                { value: 'assigned', label: 'Assignés' },
+                { value: 'unassigned', label: 'Non assignés' },
+              ],
+            },
+          ]}
+        />
+
+        {/* Filtre plage de dates */}
+        <div className="flex flex-wrap items-center gap-3 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-2 text-xs">
+          <span className="font-medium text-[var(--color-text-secondary)]">
+            Période :
+          </span>
+          <label className="flex items-center gap-1.5">
+            <span className="text-[var(--color-text-muted)]">Du</span>
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => {
+                setDateFrom(e.target.value)
+                setCurrentPage(1)
+              }}
+              className="rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 py-1 text-xs text-[var(--color-text-primary)]"
+            />
+          </label>
+          <label className="flex items-center gap-1.5">
+            <span className="text-[var(--color-text-muted)]">Au</span>
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => {
+                setDateTo(e.target.value)
+                setCurrentPage(1)
+              }}
+              className="rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 py-1 text-xs text-[var(--color-text-primary)]"
+            />
+          </label>
+        </div>
+      </div>
+
+      {(loadError || detailError) && (
+        <div
+          role="alert"
+          className="rounded border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] px-3 py-2 text-xs text-[var(--color-status-danger-text)]"
+        >
+          {loadError || detailError}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-6 text-center text-xs text-[var(--color-text-secondary)]">
+          Chargement des signalements...
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
+          <div className="[&>div]:rounded-none [&>div]:border-0">
+            <DataTable
+              columns={columns}
+              rows={paginatedTickets}
+              minWidthClass="min-w-[980px]"
+              emptyTitle="Aucune panne dans votre périmètre"
+              emptyDescription="Aucun signalement ne correspond aux filtres ou à vos spécialités ATS."
+              onResetFilters={hasActiveFilters ? handleReset : undefined}
+              onRowClick={handleOpenDetail}
+            />
+          </div>
+          <Pagination
+            currentPage={safePage}
+            totalItems={tickets.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setCurrentPage}
+          />
+        </div>
+      )}
+
+      <TicketDetailDrawer
+        ticket={selectedDetail}
+        onClose={() => setSelectedDetail(null)}
+      />
+
+      <PhotoLightbox
+        src={lightboxSrc}
+        onClose={() => setLightboxSrc('')}
+      />
+    </div>
+  )
+}
+
+function MockMaintenanceView() {
   const [tickets, setTickets] = useState(INITIAL_TICKETS)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -343,7 +781,6 @@ export default function MaintenancePage() {
         />
       </div>
 
-      {/* Détail et progression du ticket */}
       <Modal
         isOpen={Boolean(selectedTicket)}
         onClose={() => setSelectedTicket(null)}
@@ -405,7 +842,7 @@ export default function MaintenancePage() {
                   className="h-3.5 w-3.5 text-[var(--color-text-muted)]"
                   aria-hidden="true"
                 />
-                Mettre à jour l’avancement (simulation locale)
+                Mettre à jour l’avancement
               </p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {MAINTENANCE_STATUSES.map((status) => (
@@ -428,7 +865,6 @@ export default function MaintenancePage() {
         )}
       </Modal>
 
-      {/* Signaler une panne */}
       <Modal
         isOpen={reportOpen}
         onClose={() => setReportOpen(false)}
@@ -514,4 +950,11 @@ export default function MaintenancePage() {
       </Modal>
     </div>
   )
+}
+
+export default function MaintenancePage() {
+  if (supabase) {
+    return <AtsLiveMaintenanceView />
+  }
+  return <MockMaintenanceView />
 }
