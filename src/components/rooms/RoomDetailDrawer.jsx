@@ -72,7 +72,8 @@ export default function RoomDetailDrawer({ room, onClose, onBook }) {
   if (!room) return null
 
   const badge = AVAILABILITY_BADGE[room.availability] || AVAILABILITY_BADGE.libre
-  const isFree = room.availability === 'libre'
+  const isMaintenance = room.availability === 'maintenance'
+  const isOccupied = room.availability === 'occupe'
 
   return (
     <div
@@ -207,14 +208,15 @@ export default function RoomDetailDrawer({ room, onClose, onBook }) {
             Signaler une panne
           </Link>
 
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={!isFree}
-            onClick={() => onBook(room)}
-          >
-            Réserver
-          </Button>
+          {!isMaintenance && (
+            <Button
+              variant={isOccupied ? 'secondary' : 'primary'}
+              size="sm"
+              onClick={() => onBook(room)}
+            >
+              {isOccupied ? 'Demander ce créneau' : 'Réserver'}
+            </Button>
+          )}
         </div>
       </aside>
     </div>

@@ -3,9 +3,14 @@ import { Link } from 'react-router-dom'
 import Button from '../components/ui/Button'
 import DataTable from '../components/ui/DataTable'
 import PageHeader from '../components/ui/PageHeader'
+import PriorityBadge from '../components/ui/PriorityBadge'
 import StatusBadge from '../components/ui/StatusBadge'
 import { useAuth } from '../context/AuthContext'
-import { getDashboardDataForRole, ROLE_LABELS } from '../lib/api'
+import {
+  getDashboardDataForRole,
+  getDoyenDashboard,
+  ROLE_LABELS,
+} from '../lib/api'
 
 const ROOM_STATUS_TONE = {
   available: { label: 'Disponible', tone: 'success' },
@@ -13,13 +18,34 @@ const ROOM_STATUS_TONE = {
   maintenance: { label: 'En maintenance', tone: 'danger' },
 }
 
+function formatShortSlot(startIso, endIso) {
+  if (!startIso || !endIso) return '—'
+  const s = new Date(startIso)
+  const e = new Date(endIso)
+  const d = s.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })
+  const t1 = s.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+  const t2 = e.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+  return `${d} • ${t1}–${t2}`
+}
+
 export default function DashboardPage() {
   const { user } = useAuth()
   const [data, setData] = useState(null)
+  const [doyenData, setDoyenData] = useState(null)
+  const [doyenError, setDoyenError] = useState('')
 
   useEffect(() => {
     let active = true
-    if (user?.role) {
+    if (user?.role === 'faculte') {
+      setDoyenError('')
+      getDoyenDashboard()
+        .then((res) => {
+          if (active) setDoyenData(res)
+        })
+        .catch((err) => {
+          if (active) setDoyenError(err.message || 'Impossible de charger le tableau de bord.')
+        })
+    } else if (user?.role) {
       getDashboardDataForRole(user.role).then((res) => {
         if (active) setData(res)
       })
@@ -28,6 +54,222 @@ export default function DashboardPage() {
       active = false
     }
   }, [user?.role])
+
+  if (user?.role === 'faculte') {
+    if (doyenError) {
+      return (
+        <div
+          role="alert"
+          className="rounded border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] p-4 text-xs text-[var(--color-status-danger-text)]"
+        >
+          {doyenError}
+        </div>
+      )
+    }
+
+    if (!doyenData) {
+      return (
+        <div className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 text-xs text-[var(--color-text-secondary)]">
+          Chargement du tableau de bord de la faculté...
+        </div>
+      )
+    }
+
+    const occupancyColumns = [
+      {
+        key: 'entity_name',
+        label: 'Département / Entité',
+        render: (row) => (
+          <span className="font-semibold text-[var(--color-text-primary)]">
+            {row.entity_kind === 'faculte' ? 'Faculté – usage commun' : row.entity_name}
+          </span>
+        ),
+      },
+      {
+        key: 'room_count',
+        label: 'Salles',
+        render: (row) => <span className="tabular-nums">{row.room_count}</span>,
+      },
+      {
+        key: 'booked_hours',
+        label: 'Heures confirmées (semaine)',
+        render: (row) => <span className="tabular-nums">{row.booked_hours} h</span>,
+      },
+      {
+        key: 'capacity_hours',
+        label: 'Capacité hebdo (60 h/salle)',
+        render: (row) => <span className="tabular-nums">{row.capacity_hours} h</span>,
+      },
+      {
+        key: 'occupancy_pct',
+        label: 'Taux d’occupation',
+        render: (row) => (
+          <span className="font-semibold tabular-nums text-[var(--color-primary)]">
+            {row.occupancy_pct} %
+          </span>
+        ),
+      },
+    ]
+
+    const arbColumns = [
+      {
+        key: 'booking_id',
+        label: 'Dossier',
+        render: (row) => (
+          <span className="font-semibold text-[var(--color-primary)]">
+            #{row.booking_id}
+          </span>
+        ),
+      },
+      {
+        key: 'room_code',
+        label: 'Salle',
+        render: (row) => `${row.room_code} (${row.building_name})`,
+      },
+      {
+        key: 'slot',
+        label: 'Créneau',
+        render: (row) => (
+          <span className="tabular-nums">{formatShortSlot(row.start_at, row.end_at)}</span>
+        ),
+      },
+      {
+        key: 'incoming',
+        label: 'Demande prioritaire',
+        render: (row) => (
+          <div className="space-y-0.5">
+            <PriorityBadge usage={row.usage} />
+            <p className="text-[11px] text-[var(--color-text-secondary)]">
+              {row.requester_name} ({row.requester_entity_name || '—'})
+            </p>
+          </div>
+        ),
+      },
+      {
+        key: 'displaced',
+        label: 'Réservation concernée',
+        render: (row) => (
+          <div className="space-y-0.5">
+            {row.displaced_usage && <PriorityBadge usage={row.displaced_usage} />}
+            <p className="text-[11px] text-[var(--color-text-secondary)]">
+              {row.displaced_owner_name || '—'} ({row.displaced_entity_name || '—'})
+            </p>
+          </div>
+        ),
+      },
+      {
+        key: 'link',
+        label: 'Action',
+        align: 'right',
+        render: () => (
+          <Link
+            to="/arbitrages"
+            className="font-medium text-[var(--color-primary)] underline"
+          >
+            Arbitrer
+          </Link>
+        ),
+      },
+    ]
+
+    const maintenanceColumns = [
+      {
+        key: 'code',
+        label: 'Code',
+        render: (row) => (
+          <span className="font-semibold text-[var(--color-primary)]">{row.code}</span>
+        ),
+      },
+      {
+        key: 'building_name',
+        label: 'Bâtiment & Niveau',
+        render: (row) =>
+          `${row.building_name} (${row.level === 0 ? 'RDC' : `Niveau ${row.level}`})`,
+      },
+      {
+        key: 'entity_name',
+        label: 'Propriétaire',
+        render: (row) => row.entity_name,
+      },
+      {
+        key: 'status',
+        label: 'Statut',
+        render: () => <StatusBadge label="En maintenance" tone="neutral" />,
+      },
+    ]
+
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title="Tableau de bord — Doyen de la faculté"
+          subtitle={`Session active : ${user.full_name} — ${ROLE_LABELS[user.role]} (${user.department})`}
+          actions={
+            <div className="flex flex-wrap gap-2">
+              <Link to="/repartition-salles">
+                <Button variant="primary" size="sm">
+                  Répartition des salles
+                </Button>
+              </Link>
+              <Link to="/arbitrages">
+                <Button variant="secondary" size="sm">
+                  Voir les arbitrages
+                </Button>
+              </Link>
+            </div>
+          }
+        />
+
+        <section className="space-y-2 text-left">
+          <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">
+            Occupation hebdomadaire par département (Dimanche–Jeudi, 08:00–20:00)
+          </h2>
+          <DataTable
+            columns={occupancyColumns}
+            rows={doyenData.occupancy || []}
+            keyField="entity_id"
+            minWidthClass="min-w-[640px]"
+            emptyTitle="Aucune donnée d’occupation"
+          />
+        </section>
+
+        <section className="space-y-2 text-left">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">
+              Arbitrages inter-départements en cours ({(doyenData.arbitrages || []).length})
+            </h2>
+            <Link
+              to="/arbitrages"
+              className="text-xs font-medium text-[var(--color-primary)] underline"
+            >
+              Ouvrir la page Arbitrages
+            </Link>
+          </div>
+          <DataTable
+            columns={arbColumns}
+            rows={doyenData.arbitrages || []}
+            keyField="booking_id"
+            minWidthClass="min-w-[680px]"
+            emptyTitle="Aucun arbitrage inter-départements en cours"
+            emptyDescription="Tous les arbitrages inter-départements ont été traités."
+          />
+        </section>
+
+        <section className="space-y-2 text-left">
+          <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">
+            Salles actuellement en maintenance ({(doyenData.maintenance_rooms || []).length})
+          </h2>
+          <DataTable
+            columns={maintenanceColumns}
+            rows={doyenData.maintenance_rooms || []}
+            keyField="id"
+            minWidthClass="min-w-[560px]"
+            emptyTitle="Aucune salle en maintenance"
+            emptyDescription="Toutes les salles de la faculté sont opérationnelles."
+          />
+        </section>
+      </div>
+    )
+  }
 
   if (!data) {
     return (
