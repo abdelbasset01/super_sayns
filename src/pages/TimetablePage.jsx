@@ -3,8 +3,14 @@ import { Calendar, Clock, MapPin, User } from 'lucide-react'
 import EmptyState from '../components/ui/EmptyState'
 import Modal from '../components/ui/Modal'
 import PageHeader from '../components/ui/PageHeader'
+import PriorityBadge from '../components/ui/PriorityBadge'
 import SearchFilterBar from '../components/ui/SearchFilterBar'
 import StatusBadge from '../components/ui/StatusBadge'
+import {
+  CALENDAR_STATUS_LEGEND,
+  getPriorityByUsage,
+  PRIORITY_LEVELS,
+} from '../lib/priorities'
 import { DEPARTMENTS } from '../data/mockPeople'
 import { BUILDINGS, INITIAL_ROOMS } from '../data/mockRooms'
 import {
@@ -16,12 +22,25 @@ import {
   WEEK_DAYS,
 } from '../data/mockSchedule'
 
-const TYPE_ACCENT_BORDER = {
-  cours: 'border-l-[var(--color-navy)] bg-[var(--color-bg-surface)]',
-  td: 'border-l-[var(--color-accent)] bg-[var(--color-bg-surface)]',
-  examen: 'border-l-[var(--color-danger)] bg-[var(--color-danger-bg)]/45',
-  reunion: 'border-l-[var(--color-warning)] bg-[var(--color-warning-bg)]/45',
-  maintenance: 'border-l-[var(--color-neutral)] bg-[var(--color-neutral-bg)]',
+function mapSessionToUsage(type) {
+  if (type === 'td' || type === 'cours') return 'cours'
+  if (type === 'examen') return 'examen'
+  if (type === 'reunion') return 'reunion'
+  if (type === 'evenement') return 'evenement'
+  return 'libre'
+}
+
+function getStatusBorderClass(status) {
+  if (status === 'Bloqué' || status === 'Annulée') {
+    return 'border border-dotted border-[var(--color-border-strong)] opacity-75'
+  }
+  if (status === 'En attente') {
+    return 'border border-dashed border-[var(--color-text-secondary)]'
+  }
+  if (status === 'Arbitrage') {
+    return 'border-2 border-solid border-[var(--color-primary)]'
+  }
+  return 'border border-solid border-[var(--color-primary)]'
 }
 
 export default function TimetablePage() {
@@ -96,32 +115,47 @@ export default function TimetablePage() {
       : WEEK_DAYS
 
   const renderSessionCard = (ses) => {
-    const borderTone =
-      TYPE_ACCENT_BORDER[ses.type] || TYPE_ACCENT_BORDER.cours
-    const typeLabel = SESSION_TYPE_META[ses.type]?.label || ses.type
+    const usage = mapSessionToUsage(ses.type)
+    const priorityMeta = getPriorityByUsage(usage)
+    const borderClass = getStatusBorderClass(ses.status)
+    const isPrimaryFilled = usage === 'cours'
 
     return (
       <button
         key={ses.id}
         type="button"
         onClick={() => setSelectedSession(ses)}
-        className={`block w-full rounded border border-[var(--color-border)] border-l-[3px] p-2 text-left transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-bg-hover)] ${borderTone}`}
+        className={`block w-full rounded p-2 text-left transition-opacity hover:opacity-90 ${priorityMeta.calendarClass} ${borderClass}`}
       >
         <div className="flex items-center justify-between gap-1">
-          <span className="font-mono text-[11px] font-semibold text-[var(--color-navy)]">
+          <span className="text-[11px] font-semibold">
             {ses.roomCode}
           </span>
-          <span className="text-[10px] font-medium text-[var(--color-text-secondary)]">
-            {typeLabel}
+          <span
+            className={`text-[10px] font-medium ${
+              isPrimaryFilled
+                ? 'text-white/85'
+                : 'text-[var(--color-text-secondary)]'
+            }`}
+          >
+            {priorityMeta.rank} – {priorityMeta.label}
           </span>
         </div>
-        <p className="mt-1 text-xs font-semibold text-[var(--color-text-primary)]">
+        <p className="mt-1 text-xs font-semibold">
           {ses.subject}
         </p>
-        <p className="mt-0.5 truncate text-[11px] text-[var(--color-text-secondary)]">
+        <p
+          className={`mt-0.5 truncate text-[11px] ${
+            isPrimaryFilled ? 'text-white/85' : 'text-[var(--color-text-secondary)]'
+          }`}
+        >
           {ses.professor}
         </p>
-        <p className="text-[11px] text-[var(--color-text-muted)]">
+        <p
+          className={`text-[11px] ${
+            isPrimaryFilled ? 'text-white/75' : 'text-[var(--color-text-muted)]'
+          }`}
+        >
           {ses.classGroup}
         </p>
       </button>
@@ -131,11 +165,11 @@ export default function TimetablePage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Emploi du temps académique"
+        title="Calendrier"
         subtitle="Planification par créneaux horaires, salles, enseignants et groupes."
         actions={
           <div
-            className="inline-flex flex-wrap rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-0.5"
+            className="inline-flex flex-wrap rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-0.5"
             role="group"
             aria-label="Mode d’affichage de l’emploi du temps"
           >
@@ -151,7 +185,7 @@ export default function TimetablePage() {
                 onClick={() => setViewMode(mode.key)}
                 className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
                   viewMode === mode.key
-                    ? 'bg-[var(--color-navy)] text-white'
+                    ? 'bg-[var(--color-primary)] text-white'
                     : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
                 }`}
               >
@@ -205,32 +239,34 @@ export default function TimetablePage() {
         ]}
       />
 
-      {/* Légende sobre + sélecteur de jour */}
-      <div className="flex flex-col gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-[var(--color-text-secondary)]">
-          <span className="font-medium text-[var(--color-text-primary)]">
-            Légende :
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-1 rounded-xs bg-[var(--color-navy)]" />
-            Cours magistral
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-1 rounded-xs bg-[var(--color-accent)]" />
-            TD / TP
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-1 rounded-xs bg-[var(--color-danger)]" />
-            Examen
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-1 rounded-xs bg-[var(--color-warning)]" />
-            Réunion / Soutenance
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-1 rounded-xs bg-[var(--color-neutral)]" />
-            Maintenance
-          </span>
+      {/* Légende : 5 niveaux d'usage + styles de bordure par statut */}
+      <div className="flex flex-col gap-3 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-4 py-3 text-left sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-[var(--color-text-secondary)]">
+            <span className="font-semibold text-[var(--color-text-primary)]">
+              Priorités d’usage :
+            </span>
+            {PRIORITY_LEVELS.map((level) => (
+              <span key={level.usage} className="inline-flex items-center gap-1.5">
+                <span className={`h-2.5 w-2.5 rounded-xs ${level.swatchClass}`} />
+                {level.rank} – {level.label}
+              </span>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-[var(--color-text-secondary)]">
+            <span className="font-semibold text-[var(--color-text-primary)]">
+              Statuts (bordure) :
+            </span>
+            {CALENDAR_STATUS_LEGEND.map((item) => (
+              <span key={item.status} className="inline-flex items-center gap-1.5">
+                <span
+                  className={`h-2.5 w-4 rounded-xs bg-[var(--color-bg-surface)] ${item.borderClass}`}
+                />
+                {item.label}
+              </span>
+            ))}
+          </div>
         </div>
 
         {(viewMode === 'day' || viewMode === 'rooms') && (
@@ -242,7 +278,7 @@ export default function TimetablePage() {
                 onClick={() => setSelectedDay(day.id)}
                 className={`rounded border px-2 py-1 text-[11px] font-medium transition-colors ${
                   selectedDay === day.id
-                    ? 'border-[var(--color-navy)] bg-[var(--color-navy)] text-white'
+                    ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-white'
                     : 'border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
                 }`}
               >
@@ -286,17 +322,20 @@ export default function TimetablePage() {
                       {dayNum}
                     </span>
                     <div className="mt-1 space-y-1">
-                      {dayEvents.map((ev, i) => (
-                        <div
-                          key={i}
-                          className={`truncate rounded border border-[var(--color-border)] border-l-2 px-1.5 py-0.5 text-[10px] font-medium text-[var(--color-text-primary)] ${
-                            TYPE_ACCENT_BORDER[ev.type] || ''
-                          }`}
-                          title={ev.title}
-                        >
-                          {ev.title}
-                        </div>
-                      ))}
+                      {dayEvents.map((ev, i) => {
+                        const meta = getPriorityByUsage(
+                          mapSessionToUsage(ev.type),
+                        )
+                        return (
+                          <div
+                            key={i}
+                            className={`truncate rounded border border-[var(--color-border)] px-1.5 py-0.5 text-[10px] font-medium ${meta.calendarClass}`}
+                            title={ev.title}
+                          >
+                            {ev.title}
+                          </div>
+                        )
+                      })}
                     </div>
                   </div>
                 )
@@ -454,18 +493,9 @@ export default function TimetablePage() {
         }
       >
         {selectedSession && (
-          <div className="space-y-3 text-xs">
+          <div className="space-y-3 text-left text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <StatusBadge
-                label={
-                  SESSION_TYPE_META[selectedSession.type]?.label ||
-                  selectedSession.type
-                }
-                tone={
-                  SESSION_TYPE_META[selectedSession.type]?.tone || 'neutral'
-                }
-                dot
-              />
+              <PriorityBadge usage={mapSessionToUsage(selectedSession.type)} />
               <StatusBadge
                 label={selectedSession.status}
                 tone={selectedSession.status === 'Bloqué' ? 'danger' : 'success'}

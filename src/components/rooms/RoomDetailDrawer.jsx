@@ -1,0 +1,222 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { X } from 'lucide-react'
+import Button from '../ui/Button'
+import PriorityBadge from '../ui/PriorityBadge'
+import StatusBadge from '../ui/StatusBadge'
+import { getRoomUpcomingBookings } from '../../lib/api'
+
+const AVAILABILITY_BADGE = {
+  libre: { label: 'Libre', tone: 'success' },
+  occupe: { label: 'Occupée', tone: 'danger' },
+  maintenance: { label: 'En maintenance', tone: 'neutral' },
+}
+
+const BOOKING_STATUS_BADGE = {
+  confirmee: { label: 'Confirmée', tone: 'success' },
+  en_attente: { label: 'En attente', tone: 'warning' },
+  refusee: { label: 'Refusée', tone: 'danger' },
+  annulee: { label: 'Annulée', tone: 'neutral' },
+  arbitrage: { label: 'Arbitrage', tone: 'warning' },
+}
+
+function formatSlot(startIso, endIso) {
+  const start = new Date(startIso)
+  const end = new Date(endIso)
+  const dateStr = start.toLocaleDateString('fr-FR', {
+    day: '2-digit',
+    month: '2-digit',
+  })
+  const startTime = start.toLocaleTimeString('fr-FR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+  const endTime = end.toLocaleTimeString('fr-FR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+  return `${dateStr} • ${startTime}–${endTime}`
+}
+
+export default function RoomDetailDrawer({ room, onClose, onBook }) {
+  const [bookingsState, setBookingsState] = useState({
+    roomId: null,
+    rows: [],
+  })
+
+  useEffect(() => {
+    if (!room) return undefined
+    let active = true
+    getRoomUpcomingBookings(room.room_id).then((rows) => {
+      if (active) {
+        setBookingsState({ roomId: room.room_id, rows })
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [room])
+
+  const loadingBookings = Boolean(room && bookingsState.roomId !== room.room_id)
+  const bookings = bookingsState.roomId === room?.room_id ? bookingsState.rows : []
+
+  useEffect(() => {
+    if (!room) return undefined
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [room, onClose])
+
+  if (!room) return null
+
+  const badge = AVAILABILITY_BADGE[room.availability] || AVAILABILITY_BADGE.libre
+  const isFree = room.availability === 'libre'
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-[var(--color-text-primary)]/40"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="room-drawer-title"
+      onClick={onClose}
+    >
+      <aside
+        className="flex h-full w-full max-w-md flex-col border-l border-[var(--color-border)] bg-[var(--color-bg-surface)]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* En-tête */}
+        <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-4 py-3.5">
+          <div className="min-w-0 text-left">
+            <div className="flex items-center gap-2">
+              <h2
+                id="room-drawer-title"
+                className="text-sm font-semibold text-[var(--color-text-primary)]"
+              >
+                {room.code}
+              </h2>
+              <StatusBadge label={badge.label} tone={badge.tone} />
+            </div>
+            <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
+              {room.building} • {room.floor} • {room.type_label}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fermer le panneau de la salle"
+            className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-1 text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text-primary)]"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Corps */}
+        <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4 text-left">
+          {/* Capacité */}
+          <dl className="grid grid-cols-2 divide-x divide-[var(--color-border)] rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-xs">
+            <div className="p-3">
+              <dt className="text-[11px] text-[var(--color-text-muted)]">
+                Capacité nominale
+              </dt>
+              <dd className="mt-0.5 text-sm font-semibold tabular-nums text-[var(--color-text-primary)]">
+                {room.capacity_nominal} places
+              </dd>
+            </div>
+            <div className="p-3">
+              <dt className="text-[11px] text-[var(--color-text-muted)]">
+                Capacité maximale
+              </dt>
+              <dd className="mt-0.5 text-sm font-semibold tabular-nums text-[var(--color-text-primary)]">
+                {room.capacity_max} places
+              </dd>
+            </div>
+          </dl>
+
+          {/* Équipements */}
+          <section>
+            <h3 className="text-xs font-semibold text-[var(--color-text-primary)]">
+              Équipements disponibles
+            </h3>
+            {room.equipment_labels.length === 0 ? (
+              <p className="mt-1.5 text-xs text-[var(--color-text-secondary)]">
+                Aucun équipement spécifique renseigné.
+              </p>
+            ) : (
+              <ul className="mt-2 flex flex-wrap gap-1.5">
+                {room.equipment_labels.map((label) => (
+                  <li
+                    key={label}
+                    className="rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 py-1 text-xs text-[var(--color-text-primary)]"
+                  >
+                    {label}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {/* Réservations à venir */}
+          <section>
+            <h3 className="text-xs font-semibold text-[var(--color-text-primary)]">
+              Réservations à venir ({bookings.length})
+            </h3>
+            {loadingBookings ? (
+              <p className="mt-2 text-xs text-[var(--color-text-secondary)]">
+                Chargement...
+              </p>
+            ) : bookings.length === 0 ? (
+              <p className="mt-1.5 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2.5 text-xs text-[var(--color-text-secondary)]">
+                Aucune réservation prévue sur cette salle.
+              </p>
+            ) : (
+              <ul className="mt-2 divide-y divide-[var(--color-border)] rounded border border-[var(--color-border)]">
+                {bookings.map((bk) => {
+                  const st =
+                    BOOKING_STATUS_BADGE[bk.status] ||
+                    BOOKING_STATUS_BADGE.en_attente
+                  return (
+                    <li key={bk.id} className="px-3 py-2 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-medium tabular-nums text-[var(--color-text-primary)]">
+                          {formatSlot(bk.start_at, bk.end_at)}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <PriorityBadge usage={bk.usage} />
+                          <StatusBadge label={st.label} tone={st.tone} />
+                        </div>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-[var(--color-text-secondary)]">
+                        {bk.purpose || 'Occupation planifiée'}
+                      </p>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
+
+        {/* Actions */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-4 py-3">
+          <Link
+            to={`/signaler-panne?room=${encodeURIComponent(room.room_id)}`}
+            className="text-xs font-medium text-[var(--color-primary)] underline"
+          >
+            Signaler une panne
+          </Link>
+
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={!isFree}
+            onClick={() => onBook(room)}
+          >
+            Réserver
+          </Button>
+        </div>
+      </aside>
+    </div>
+  )
+}

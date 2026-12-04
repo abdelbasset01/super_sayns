@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Camera, ImagePlus, Trash2 } from 'lucide-react'
 import RoomSearchSelect from '../components/breakdown/RoomSearchSelect'
 import TicketDetailDrawer from '../components/breakdown/TicketDetailDrawer'
@@ -36,13 +37,15 @@ const STATUS_TONE = {
 
 export default function ReportBreakdownPage() {
   const { user } = useAuth()
+  const [searchParams] = useSearchParams()
+  const prefilledRoomId = searchParams.get('room') || ''
 
   const [rooms, setRooms] = useState([])
   const [myTickets, setMyTickets] = useState([])
   const [loadingTickets, setLoadingTickets] = useState(true)
 
   // État du formulaire
-  const [selectedRoomId, setSelectedRoomId] = useState('')
+  const [selectedRoomId, setSelectedRoomId] = useState(prefilledRoomId)
   const [description, setDescription] = useState('')
   const [urgency, setUrgency] = useState('Normale')
   const [photos, setPhotos] = useState([])

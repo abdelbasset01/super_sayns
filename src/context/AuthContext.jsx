@@ -1,16 +1,21 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import {
-  getCurrentSessionProfile,
-  getProfileById,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
+import {
+  fetchUserProfile,
   getUnreadNotificationsCount,
   markAllNotificationsRead,
   markNotificationRead,
+  setSessionExpiredHandler,
   signInWithCredentials,
   signOutSession,
   supabase,
 } from '../lib/api'
-
-const SESSION_KEY = 'ubma_r13_profile_id'
 
 const AuthContext = createContext(null)
 
@@ -18,72 +23,112 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [initializing, setInitializing] = useState(true)
   const [unreadCount, setUnreadCount] = useState(0)
+  const [authNotice, setAuthNotice] = useState('')
+
+  const manualSignOutRef = useRef(false)
 
   const refreshUnread = useCallback(async (role) => {
     if (!role) {
       setUnreadCount(0)
       return
     }
-    const count = await getUnreadNotificationsCount(role)
+    const count = await getUnreadNotificationsCount()
     setUnreadCount(count)
   }, [])
 
   useEffect(() => {
+    setSessionExpiredHandler((message) => {
+      setUser(null)
+      setUnreadCount(0)
+      setAuthNotice(message || 'Session expirée, veuillez vous reconnecter')
+    })
+    return () => setSessionExpiredHandler(null)
+  }, [])
+
+  useEffect(() => {
     let active = true
+
     async function restoreSession() {
-      if (supabase) {
-        const profile = await getCurrentSessionProfile()
-        if (active && profile) {
-          setUser(profile)
-          await refreshUnread(profile.role)
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession()
+
+        if (active && session?.user) {
+          try {
+            const profile = await fetchUserProfile(session.user)
+            if (active && profile) {
+              setUser(profile)
+              await refreshUnread(profile.role)
+            }
+          } catch (err) {
+            if (active) {
+              setUser(null)
+              setAuthNotice(err.message)
+            }
+          }
         }
-      } else {
-        const savedId = sessionStorage.getItem(SESSION_KEY)
-        if (savedId) {
-          const profile = await getProfileById(savedId)
+      } finally {
+        if (active) setInitializing(false)
+      }
+    }
+
+    restoreSession()
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (!active) return
+
+      if (event === 'SIGNED_OUT' || !session?.user) {
+        setUser(null)
+        setUnreadCount(0)
+        if (!manualSignOutRef.current && event === 'SIGNED_OUT') {
+          setAuthNotice('Session expirée, veuillez vous reconnecter')
+        }
+        manualSignOutRef.current = false
+        return
+      }
+
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+        try {
+          const profile = await fetchUserProfile(session.user)
           if (active && profile) {
             setUser(profile)
             await refreshUnread(profile.role)
           }
+        } catch (err) {
+          if (active) {
+            setUser(null)
+            setAuthNotice(err.message)
+          }
         }
       }
-      if (active) setInitializing(false)
-    }
-    restoreSession()
-
-    let subscription = null
-    if (supabase) {
-      const { data } = supabase.auth.onAuthStateChange((event) => {
-        if (event === 'SIGNED_OUT' && active) {
-          setUser(null)
-          setUnreadCount(0)
-        }
-      })
-      subscription = data?.subscription || null
-    }
+    })
 
     return () => {
       active = false
-      subscription?.unsubscribe()
+      subscription.unsubscribe()
     }
   }, [refreshUnread])
 
   const signIn = async (credentials) => {
+    setAuthNotice('')
     const profile = await signInWithCredentials(credentials)
-    if (!supabase) {
-      sessionStorage.setItem(SESSION_KEY, profile.id)
-    }
     setUser(profile)
     await refreshUnread(profile.role)
     return profile
   }
 
   const signOut = async () => {
-    sessionStorage.removeItem(SESSION_KEY)
+    manualSignOutRef.current = true
+    setAuthNotice('')
     await signOutSession()
     setUser(null)
     setUnreadCount(0)
   }
+
+  const clearAuthNotice = () => setAuthNotice('')
 
   const markAsRead = async (id) => {
     await markNotificationRead(id)
@@ -92,7 +137,7 @@ export function AuthProvider({ children }) {
 
   const markAllAsRead = async () => {
     if (!user) return
-    await markAllNotificationsRead(user.role)
+    await markAllNotificationsRead()
     await refreshUnread(user.role)
   }
 
@@ -102,6 +147,8 @@ export function AuthProvider({ children }) {
         user,
         initializing,
         unreadCount,
+        authNotice,
+        clearAuthNotice,
         signIn,
         signOut,
         refreshUnread,

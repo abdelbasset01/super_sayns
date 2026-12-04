@@ -60,8 +60,8 @@ export default function AppLayout() {
     return () => window.removeEventListener('keydown', handleEscape)
   }, [])
 
-  const handleSignOut = () => {
-    signOut()
+  const handleSignOut = async () => {
+    await signOut()
     navigate('/connexion', { replace: true })
   }
 
