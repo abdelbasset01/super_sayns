@@ -69,7 +69,13 @@ export default function AppLayout() {
     <div className="flex h-full flex-col bg-[var(--color-sidebar-bg)] text-[var(--color-sidebar-text)]">
       {/* En-tête de la barre latérale */}
       <div className="flex items-start justify-between gap-2 border-b-2 border-[var(--color-accent)] px-3.5 py-3.5">
-        <div className="flex min-w-0 items-center gap-2.5">
+        <Link
+          to="/"
+          onClick={() => isMobile && setMobileMenuPath(null)}
+          title="Retour au tableau de bord"
+          aria-label={`${BRAND_CONFIG.universityName} — Retour au tableau de bord`}
+          className="group flex min-w-0 items-center gap-2.5 rounded transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+        >
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-[var(--color-border)] bg-white p-0.5">
             <img
               src="/logo.png"
@@ -78,14 +84,14 @@ export default function AppLayout() {
             />
           </div>
           <div className="min-w-0 text-left">
-            <p className="text-[13px] leading-tight font-semibold text-white">
+            <p className="text-[13px] leading-tight font-semibold text-white group-hover:underline">
               {BRAND_CONFIG.universityName}
             </p>
             <p className="mt-0.5 text-[11px] text-[var(--color-sidebar-muted)]">
               {BRAND_CONFIG.subtitle}
             </p>
           </div>
-        </div>
+        </Link>
         {isMobile && (
           <button
             type="button"
