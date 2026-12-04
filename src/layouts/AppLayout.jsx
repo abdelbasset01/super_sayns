@@ -47,8 +47,7 @@ export default function AppLayout() {
   const [mobileMenuPath, setMobileMenuPath] = useState(null)
 
   const navItems = ROLE_NAVIGATION[user?.role] || []
-  const activeNav =
-    navItems.find((item) => item.path === location.pathname) || navItems[0]
+  const activeNav = navItems.find((item) => item.path === location.pathname)
   const mobileMenuOpen = mobileMenuPath === location.pathname
 
   useEffect(() => {
@@ -185,7 +184,7 @@ export default function AppLayout() {
               <Menu className="h-4 w-4" aria-hidden="true" />
             </button>
             <p className="truncate text-left text-sm font-semibold text-[var(--color-text-primary)] sm:text-base">
-              {activeNav?.label || 'Tableau de bord'}
+              {activeNav?.label || 'Page introuvable'}
             </p>
           </div>
 

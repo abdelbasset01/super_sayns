@@ -1,5 +1,6 @@
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
+import NotFoundPage from '../../pages/NotFoundPage'
 
 export function RequireAuth({ children }) {
   const { user, initializing } = useAuth()
@@ -45,7 +46,7 @@ export function RoleRoute({ allowedRoles, children }) {
   }
 
   if (!allowedRoles.includes(user.role)) {
-    return <Navigate to="/" replace />
+    return <NotFoundPage />
   }
 
   return children

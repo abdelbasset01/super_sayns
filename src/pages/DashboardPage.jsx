@@ -162,14 +162,16 @@ export default function DashboardPage() {
                 </Button>
               </Link>
             )}
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled
-              title="Bientôt disponible"
-            >
-              Exporter (Bientôt disponible)
-            </Button>
+            {user.role !== 'ats' && (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled
+                title="Bientôt disponible"
+              >
+                Exporter (Bientôt disponible)
+              </Button>
+            )}
           </>
         }
       />

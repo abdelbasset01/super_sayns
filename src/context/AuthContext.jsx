@@ -1,10 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import {
+  getCurrentSessionProfile,
   getProfileById,
   getUnreadNotificationsCount,
   markAllNotificationsRead,
   markNotificationRead,
   signInWithCredentials,
+  signOutSession,
+  supabase,
 } from '../lib/api'
 
 const SESSION_KEY = 'ubma_r13_profile_id'
@@ -28,32 +31,56 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     let active = true
     async function restoreSession() {
-      const savedId = sessionStorage.getItem(SESSION_KEY)
-      if (savedId) {
-        const profile = await getProfileById(savedId)
+      if (supabase) {
+        const profile = await getCurrentSessionProfile()
         if (active && profile) {
           setUser(profile)
           await refreshUnread(profile.role)
+        }
+      } else {
+        const savedId = sessionStorage.getItem(SESSION_KEY)
+        if (savedId) {
+          const profile = await getProfileById(savedId)
+          if (active && profile) {
+            setUser(profile)
+            await refreshUnread(profile.role)
+          }
         }
       }
       if (active) setInitializing(false)
     }
     restoreSession()
+
+    let subscription = null
+    if (supabase) {
+      const { data } = supabase.auth.onAuthStateChange((event) => {
+        if (event === 'SIGNED_OUT' && active) {
+          setUser(null)
+          setUnreadCount(0)
+        }
+      })
+      subscription = data?.subscription || null
+    }
+
     return () => {
       active = false
+      subscription?.unsubscribe()
     }
   }, [refreshUnread])
 
   const signIn = async (credentials) => {
     const profile = await signInWithCredentials(credentials)
-    sessionStorage.setItem(SESSION_KEY, profile.id)
+    if (!supabase) {
+      sessionStorage.setItem(SESSION_KEY, profile.id)
+    }
     setUser(profile)
     await refreshUnread(profile.role)
     return profile
   }
 
-  const signOut = () => {
+  const signOut = async () => {
     sessionStorage.removeItem(SESSION_KEY)
+    await signOutSession()
     setUser(null)
     setUnreadCount(0)
   }
