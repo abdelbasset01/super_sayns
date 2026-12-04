@@ -12,7 +12,7 @@ import {
 
 export default function LoginPage() {
   const navigate = useNavigate()
-  const { signIn } = useAuth()
+  const { signIn, authNotice, clearAuthNotice } = useAuth()
 
   const [selectedEntry, setSelectedEntry] = useState(null)
   const [identifier, setIdentifier] = useState('')
@@ -25,6 +25,7 @@ export default function LoginPage() {
     setIdentifier('')
     setPassword('')
     setError('')
+    clearAuthNotice()
   }
 
   const handleFillDemo = (adminRole = 'chef_departement') => {
@@ -75,6 +76,15 @@ export default function LoginPage() {
             </p>
           </div>
         </div>
+
+        {authNotice && (
+          <div
+            role="alert"
+            className="mt-4 rounded border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] px-3 py-2 text-left text-xs text-[var(--color-status-danger-text)]"
+          >
+            {authNotice}
+          </div>
+        )}
 
         {!selectedEntry ? (
           <div className="mt-5">

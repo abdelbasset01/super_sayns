@@ -6,30 +6,24 @@ import DashboardPage from './pages/DashboardPage'
 import LoginPage from './pages/LoginPage'
 import MaintenancePage from './pages/MaintenancePage'
 import ModulePlaceholderPage from './pages/ModulePlaceholderPage'
+import MyBookingsPage from './pages/MyBookingsPage'
 import NotFoundPage from './pages/NotFoundPage'
 import NotificationsPage from './pages/NotificationsPage'
 import ReportBreakdownPage from './pages/ReportBreakdownPage'
+import RequestsPage from './pages/RequestsPage'
+import RoomsPage from './pages/RoomsPage'
+import TimetablePage from './pages/TimetablePage'
 
 const ROLE_ROUTES = [
   {
     path: 'rechercher-salle',
     allowedRoles: ['etudiant', 'enseignant'],
-    element: (
-      <ModulePlaceholderPage
-        title="Rechercher une salle"
-        description="Recherche des salles disponibles par créneau, capacité et équipement."
-      />
-    ),
+    element: <RoomsPage />,
   },
   {
     path: 'mes-reservations',
     allowedRoles: ['etudiant', 'enseignant'],
-    element: (
-      <ModulePlaceholderPage
-        title="Mes réservations"
-        description="Suivi de vos demandes et réservations confirmées."
-      />
-    ),
+    element: <MyBookingsPage />,
   },
   {
     path: 'signaler-panne',
@@ -39,12 +33,7 @@ const ROLE_ROUTES = [
   {
     path: 'calendrier',
     allowedRoles: ['enseignant', 'chef_departement', 'rectorat'],
-    element: (
-      <ModulePlaceholderPage
-        title="Calendrier"
-        description="Planning d’occupation des salles (jour, semaine, mois)."
-      />
-    ),
+    element: <TimetablePage />,
   },
   {
     path: 'affectation-cours',
@@ -69,12 +58,7 @@ const ROLE_ROUTES = [
   {
     path: 'demandes-a-valider',
     allowedRoles: ['chef_departement'],
-    element: (
-      <ModulePlaceholderPage
-        title="Demandes à valider"
-        description="Validation ou refus motivé des demandes de réservation en attente."
-      />
-    ),
+    element: <RequestsPage />,
   },
   {
     path: 'arbitrages',
