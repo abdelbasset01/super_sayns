@@ -103,10 +103,11 @@ export const ROLE_ROUTE_PATHS = {
     '/notifications',
   ],
 
-  // A3 — ATS MVP: only the assigned maintenance tickets/interventions and
-  // notifications. No room search, reservations, report-a-fault form,
-  // validation queue or room register for now.
+  // A3 — ATS: common-room validation and arbitration, maintenance
+  // interventions and notifications.
   ats: [
+    '/demandes-a-valider',
+    '/arbitrages',
     '/maintenance',
     '/notifications',
   ],
@@ -126,10 +127,12 @@ export const ROLE_ROUTE_PATHS = {
     '/notifications',
   ],
 
-  // N2 — Faculty dean: arbitrate inter-department conflicts, manage
-  // the faculty's rooms, view the faculty dashboard.
+  // N2 — Faculty dean: validate common-room requests, arbitrate
+  // inter-department conflicts, manage the faculty's rooms and view
+  // the faculty dashboard.
   faculte: [
     '/',
+    '/demandes-a-valider',
     '/repartition-salles',
     '/arbitrages',
     '/salles',

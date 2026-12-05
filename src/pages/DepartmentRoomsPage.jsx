@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Building2 } from 'lucide-react'
 import DataTable from '../components/ui/DataTable'
+import RoomsVisualView from '../components/rooms/RoomsVisualView'
 import { SelectInput } from '../components/ui/FormField'
-import PageHeader from '../components/ui/PageHeader'
 import SearchFilterBar from '../components/ui/SearchFilterBar'
 import StatusBadge from '../components/ui/StatusBadge'
 import { useAuth } from '../context/AuthContext'
 import {
+  getRoomUpcomingBookings,
   listDepartmentAllocations,
   listDepartmentRooms,
   ROOM_TYPE_OPTIONS,
@@ -16,6 +17,7 @@ export default function DepartmentRoomsPage() {
   const { user } = useAuth()
   const [rooms, setRooms] = useState([])
   const [allocations, setAllocations] = useState([])
+  const [bookingsByRoom, setBookingsByRoom] = useState({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
@@ -33,14 +35,21 @@ export default function DepartmentRoomsPage() {
         listDepartmentRooms(user.entity_id),
         listDepartmentAllocations(user.entity_id),
       ])
+      const bookingEntries = await Promise.all(
+        roomRows.map(async (room) => [
+          room.id,
+          await getRoomUpcomingBookings(room.id, user.role),
+        ]),
+      )
       setRooms(roomRows)
       setAllocations(allocRows)
+      setBookingsByRoom(Object.fromEntries(bookingEntries))
     } catch (err) {
       setError(err.message || 'Impossible de charger les salles du département.')
     } finally {
       setLoading(false)
     }
-  }, [user?.entity_id])
+  }, [user])
 
   useEffect(() => {
     loadData()
@@ -146,53 +155,53 @@ export default function DepartmentRoomsPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="Salles du département"
-        subtitle={`Locaux attribués à ${user?.department || 'votre département'} (${rooms.length} salles, lecture seule).`}
-      />
-
-      <SearchFilterBar
-        searchValue={search}
-        onSearchChange={setSearch}
-        searchPlaceholder="Rechercher par code ou bâtiment..."
-        hasActiveFilters={Boolean(search.trim() || typeFilter)}
-        onReset={() => {
-          setSearch('')
-          setTypeFilter('')
-        }}
-      >
-        <SelectInput
-          aria-label="Filtrer par type"
-          value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value)}
-          className="w-full sm:w-48"
-        >
-          <option value="">Tous les types</option>
-          {ROOM_TYPE_OPTIONS.map((t) => (
-            <option key={t.value} value={t.value}>
-              {t.label}
-            </option>
-          ))}
-        </SelectInput>
-      </SearchFilterBar>
-
-      {error && (
-        <div
-          role="alert"
-          className="rounded border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] px-4 py-2.5 text-xs text-[var(--color-status-danger-text)]"
-        >
-          {error}
-        </div>
-      )}
-
-      <DataTable
-        columns={columns}
-        rows={filteredRooms}
+      <RoomsVisualView
+        rooms={rooms}
+        scopeLabel={user?.department || 'Votre département'}
+        groupBy="type"
+        showOwner={false}
+        bookingsByRoom={bookingsByRoom}
         loading={loading}
-        minWidthClass="min-w-[680px]"
-        emptyIcon={Building2}
-        emptyTitle="Aucune salle attribuée à votre département"
-        emptyDescription="Le Doyen de la faculté peut vous attribuer des salles depuis la page Répartition des salles."
+        error={error}
+        onRetry={loadData}
+        tableContent={
+          <div className="space-y-4">
+            <SearchFilterBar
+              searchValue={search}
+              onSearchChange={setSearch}
+              searchPlaceholder="Rechercher par code ou bâtiment..."
+              hasActiveFilters={Boolean(search.trim() || typeFilter)}
+              onReset={() => {
+                setSearch('')
+                setTypeFilter('')
+              }}
+            >
+              <SelectInput
+                aria-label="Filtrer par type"
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+                className="w-full sm:w-48"
+              >
+                <option value="">Tous les types</option>
+                {ROOM_TYPE_OPTIONS.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </SelectInput>
+            </SearchFilterBar>
+
+            <DataTable
+              columns={columns}
+              rows={filteredRooms}
+              loading={loading}
+              minWidthClass="min-w-[680px]"
+              emptyIcon={Building2}
+              emptyTitle="Aucune salle attribuée à votre département"
+              emptyDescription="Le Doyen de la faculté peut vous attribuer des salles depuis la page Répartition des salles."
+            />
+          </div>
+        }
       />
     </div>
   )

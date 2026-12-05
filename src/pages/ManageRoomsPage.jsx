@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Building2, Pencil, Plus } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import Button from '../components/ui/Button'
 import DataTable from '../components/ui/DataTable'
+import RoomsVisualView from '../components/rooms/RoomsVisualView'
 import {
   FormField,
   SelectInput,
@@ -15,6 +16,7 @@ import StatusBadge from '../components/ui/StatusBadge'
 import {
   createRoom,
   EQUIPMENT_OPTIONS_LIST,
+  getRoomUpcomingBookings,
   getSearchBuildings,
   listAdminRooms,
   listBuildings,
@@ -42,6 +44,7 @@ export default function ManageRoomsPage() {
   const [rooms, setRooms] = useState([])
   const [buildings, setBuildings] = useState([])
   const [entities, setEntities] = useState([])
+  const [bookingsByRoom, setBookingsByRoom] = useState({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
@@ -55,7 +58,7 @@ export default function ManageRoomsPage() {
   const [saving, setSaving] = useState(false)
   const [feedback, setFeedback] = useState('')
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
@@ -64,19 +67,29 @@ export default function ManageRoomsPage() {
         listBuildings().catch(() => getSearchBuildings()),
         listEntities(),
       ])
+      const bookingEntries =
+        user?.role === 'faculte'
+          ? await Promise.all(
+              roomRows.map(async (room) => [
+                room.id,
+                await getRoomUpcomingBookings(room.id, user.role),
+              ]),
+            )
+          : []
       setRooms(roomRows)
       setBuildings(bldRows)
       setEntities(entRows)
+      setBookingsByRoom(Object.fromEntries(bookingEntries))
     } catch (err) {
       setError(err.message || 'Impossible de charger les salles.')
     } finally {
       setLoading(false)
     }
-  }
+  }, [user])
 
   useEffect(() => {
     loadData()
-  }, [])
+  }, [loadData])
 
   const filteredRooms = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -271,89 +284,154 @@ export default function ManageRoomsPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        title="Gestion des salles"
-        subtitle={
-          canEditRooms
-            ? 'Créez et modifiez les salles du campus : bâtiment, niveau, capacité, équipements, entité et statut.'
-            : 'Consultez le référentiel des salles du campus (lecture seule).'
-        }
-        actions={
-          canEditRooms ? (
-            <Button type="button" variant="primary" onClick={openCreateModal}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Nouvelle salle
-            </Button>
-          ) : null
-        }
-      />
+      {user?.role === 'faculte' ? (
+        <RoomsVisualView
+          rooms={rooms}
+          scopeLabel={user.department || 'Votre faculté'}
+          groupBy="department"
+          showOwner
+          entities={entities}
+          bookingsByRoom={bookingsByRoom}
+          loading={loading}
+          error={error}
+          onRetry={loadData}
+          tableContent={
+            <div className="space-y-4">
+              <SearchFilterBar
+                searchValue={search}
+                onSearchChange={setSearch}
+                searchPlaceholder="Rechercher par code, bâtiment, type ou entité..."
+                hasActiveFilters={Boolean(search.trim() || buildingFilter || statusFilter)}
+                onReset={() => {
+                  setSearch('')
+                  setBuildingFilter('')
+                  setStatusFilter('')
+                }}
+              >
+                <SelectInput
+                  aria-label="Filtrer par bâtiment"
+                  value={buildingFilter}
+                  onChange={(e) => setBuildingFilter(e.target.value)}
+                  className="w-full sm:w-52"
+                >
+                  <option value="">Tous les bâtiments</option>
+                  {buildings.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </SelectInput>
 
-      <SearchFilterBar
-        searchValue={search}
-        onSearchChange={setSearch}
-        searchPlaceholder="Rechercher par code, bâtiment, type ou entité..."
-        hasActiveFilters={Boolean(search.trim() || buildingFilter || statusFilter)}
-        onReset={() => {
-          setSearch('')
-          setBuildingFilter('')
-          setStatusFilter('')
-        }}
-      >
-        <SelectInput
-          aria-label="Filtrer par bâtiment"
-          value={buildingFilter}
-          onChange={(e) => setBuildingFilter(e.target.value)}
-          className="w-full sm:w-52"
-        >
-          <option value="">Tous les bâtiments</option>
-          {buildings.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.name}
-            </option>
-          ))}
-        </SelectInput>
+                <SelectInput
+                  aria-label="Filtrer par statut"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="w-full sm:w-44"
+                >
+                  <option value="">Tous les statuts</option>
+                  <option value="disponible">Disponible</option>
+                  <option value="maintenance">En maintenance</option>
+                </SelectInput>
+              </SearchFilterBar>
 
-        <SelectInput
-          aria-label="Filtrer par statut"
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="w-full sm:w-44"
-        >
-          <option value="">Tous les statuts</option>
-          <option value="disponible">Disponible</option>
-          <option value="maintenance">En maintenance</option>
-        </SelectInput>
-      </SearchFilterBar>
+              <DataTable
+                columns={columns}
+                rows={filteredRooms}
+                loading={loading}
+                emptyTitle="Aucune salle trouvée"
+                emptyDescription="Modifiez vos filtres ou ajoutez une nouvelle salle."
+                emptyIcon={Building2}
+              />
+            </div>
+          }
+        />
+      ) : (
+        <>
+          <PageHeader
+            title="Gestion des salles"
+            subtitle={
+              canEditRooms
+                ? 'Créez et modifiez les salles du campus : bâtiment, niveau, capacité, équipements, entité et statut.'
+                : 'Consultez le référentiel des salles du campus (lecture seule).'
+            }
+            actions={
+              canEditRooms ? (
+                <Button type="button" variant="primary" onClick={openCreateModal}>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Nouvelle salle
+                </Button>
+              ) : null
+            }
+          />
 
-      {feedback && (
-        <div
-          role="status"
-          className="rounded border border-[var(--color-status-success-border)] bg-[var(--color-status-success-bg)] px-4 py-2.5 text-xs font-medium text-[var(--color-status-success-text)]"
-        >
-          {feedback}
-        </div>
+          <SearchFilterBar
+            searchValue={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Rechercher par code, bâtiment, type ou entité..."
+            hasActiveFilters={Boolean(search.trim() || buildingFilter || statusFilter)}
+            onReset={() => {
+              setSearch('')
+              setBuildingFilter('')
+              setStatusFilter('')
+            }}
+          >
+            <SelectInput
+              aria-label="Filtrer par bâtiment"
+              value={buildingFilter}
+              onChange={(e) => setBuildingFilter(e.target.value)}
+              className="w-full sm:w-52"
+            >
+              <option value="">Tous les bâtiments</option>
+              {buildings.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </SelectInput>
+
+            <SelectInput
+              aria-label="Filtrer par statut"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="w-full sm:w-44"
+            >
+              <option value="">Tous les statuts</option>
+              <option value="disponible">Disponible</option>
+              <option value="maintenance">En maintenance</option>
+            </SelectInput>
+          </SearchFilterBar>
+
+          {feedback && (
+            <div
+              role="status"
+              className="rounded border border-[var(--color-status-success-border)] bg-[var(--color-status-success-bg)] px-4 py-2.5 text-xs font-medium text-[var(--color-status-success-text)]"
+            >
+              {feedback}
+            </div>
+          )}
+
+          {error && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-3 rounded border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] px-4 py-3 text-xs text-[var(--color-status-danger-text)]"
+            >
+              <span>{error}</span>
+              <Button variant="secondary" size="sm" onClick={loadData}>
+                Réessayer
+              </Button>
+            </div>
+          )}
+
+          <DataTable
+            columns={columns}
+            rows={filteredRooms}
+            loading={loading}
+            emptyTitle="Aucune salle trouvée"
+            emptyDescription="Modifiez vos filtres ou ajoutez une nouvelle salle."
+            emptyIcon={Building2}
+          />
+        </>
       )}
-
-      {error && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] px-4 py-3 text-xs text-[var(--color-status-danger-text)]"
-        >
-          <span>{error}</span>
-          <Button variant="secondary" size="sm" onClick={loadData}>
-            Réessayer
-          </Button>
-        </div>
-      )}
-
-      <DataTable
-        columns={columns}
-        rows={filteredRooms}
-        loading={loading}
-        emptyTitle="Aucune salle trouvée"
-        emptyDescription="Modifiez vos filtres ou ajoutez une nouvelle salle."
-        emptyIcon={Building2}
-      />
 
       <Modal
         isOpen={modalOpen}

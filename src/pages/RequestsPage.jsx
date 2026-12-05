@@ -17,6 +17,7 @@ import {
   getPriorityRank,
   PRIORITY_LEVELS,
 } from '../lib/priorities'
+import { supabase } from '../lib/supabase'
 
 const STATUS_META = {
   en_attente: { label: 'En attente', tone: 'warning' },
@@ -57,6 +58,8 @@ function formatSlot(startIso, endIso) {
 export default function RequestsPage() {
   const [requests, setRequests] = useState([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [reloadTick, setReloadTick] = useState(0)
   const [search, setSearch] = useState('')
   const [selectedPriorities, setSelectedPriorities] = useState([])
   const [selectedRequest, setSelectedRequest] = useState(null)
@@ -68,13 +71,39 @@ export default function RequestsPage() {
     let active = true
     getPendingValidationRequests()
       .then((rows) => {
-        if (active) setRequests(rows)
+        if (!active) return
+        setRequests(rows)
+        setLoadError('')
+      })
+      .catch((err) => {
+        if (active) {
+          setLoadError(err.message || 'Impossible de charger les demandes.')
+        }
       })
       .finally(() => {
         if (active) setLoading(false)
       })
     return () => {
       active = false
+    }
+  }, [reloadTick])
+
+  useEffect(() => {
+    const channel = supabase
+      .channel('pending-requests-realtime')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'bookings' },
+        () => setReloadTick((tick) => tick + 1),
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          setReloadTick((tick) => tick + 1)
+        }
+      })
+
+    return () => {
+      supabase.removeChannel(channel)
     }
   }, [])
 
@@ -210,6 +239,10 @@ export default function RequestsPage() {
       {loading ? (
         <div className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 text-left text-xs text-[var(--color-text-secondary)]">
           Chargement des demandes...
+        </div>
+      ) : loadError ? (
+        <div role="alert" className="rounded border border-red-300 bg-red-50 p-4 text-left text-xs text-red-800">
+          {loadError}
         </div>
       ) : groupedRequests.length === 0 ? (
         <EmptyState

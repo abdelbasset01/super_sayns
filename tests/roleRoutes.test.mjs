@@ -99,8 +99,13 @@ describe('Student and teacher restrictions', () => {
 })
 
 describe('ATS restrictions', () => {
-  it('only exposes maintenance and notifications for the MVP', () => {
-    assert.deepEqual(getAllowedPaths('ats'), ['/maintenance', '/notifications'])
+  it('exposes common-room validation and arbitration, maintenance and notifications', () => {
+    assert.deepEqual(getAllowedPaths('ats'), [
+      '/demandes-a-valider',
+      '/arbitrages',
+      '/maintenance',
+      '/notifications',
+    ])
   })
 
   it('does not expose requester or room-manager pages', () => {
@@ -108,8 +113,6 @@ describe('ATS restrictions', () => {
       '/rechercher-salle',
       '/mes-reservations',
       '/signaler-panne',
-      '/demandes-a-valider',
-      '/arbitrages',
       '/salles',
       '/calendrier',
       '/api-integrations',
@@ -145,13 +148,13 @@ describe('Department head and faculty', () => {
     assert.equal(roleHasDashboard('chef_departement'), false)
   })
 
-  it('gives the dean the faculty dashboard and room distribution', () => {
+  it('gives the dean the common-room queue, faculty dashboard and room distribution', () => {
     assert.equal(roleHasDashboard('faculte'), true)
     assert.equal(getRoleHomePath('faculte'), '/')
-    for (const page of ['/repartition-salles', '/arbitrages', '/salles', '/calendrier', '/notifications']) {
+    for (const page of ['/demandes-a-valider', '/repartition-salles', '/arbitrages', '/salles', '/calendrier', '/notifications']) {
       assert.ok(isPathAllowed('faculte', page), `missing ${page}`)
     }
-    for (const page of ['/rechercher-salle', '/mes-reservations', '/signaler-panne', '/demandes-a-valider', '/regles-priorite']) {
+    for (const page of ['/rechercher-salle', '/mes-reservations', '/signaler-panne', '/regles-priorite']) {
       assert.equal(isPathAllowed('faculte', page), false)
     }
   })

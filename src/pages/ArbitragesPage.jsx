@@ -9,6 +9,7 @@ import SearchFilterBar from '../components/ui/SearchFilterBar'
 import StatusBadge from '../components/ui/StatusBadge'
 import { getArbitrages, resolveArbitration } from '../lib/api'
 import { ROLE_LABELS } from '../lib/roleRoutes'
+import { supabase } from '../lib/supabase'
 
 function formatSlot(startIso, endIso) {
   if (!startIso || !endIso) return '—'
@@ -34,27 +35,54 @@ export default function ArbitragesPage() {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [reloadTick, setReloadTick] = useState(0)
   const [search, setSearch] = useState('')
   const [reasons, setReasons] = useState({})
   const [rowErrors, setRowErrors] = useState({})
   const [processingId, setProcessingId] = useState(null)
   const [feedback, setFeedback] = useState('')
 
-  const fetchArbitrages = async () => {
+  useEffect(() => {
+    let active = true
     setLoading(true)
     setLoadError('')
-    try {
-      const rows = await getArbitrages()
-      setItems(rows)
-    } catch (err) {
-      setLoadError(err.message || 'Impossible de charger les arbitrages.')
-    } finally {
-      setLoading(false)
+    getArbitrages()
+      .then((rows) => {
+        if (active) setItems(rows)
+      })
+      .catch((err) => {
+        if (active) setLoadError(err.message || 'Impossible de charger les arbitrages.')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
     }
-  }
+  }, [reloadTick])
 
   useEffect(() => {
-    fetchArbitrages()
+    const channel = supabase
+      .channel('arbitrages-bookings-realtime')
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'bookings' },
+        () => setReloadTick((tick) => tick + 1),
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'bookings' },
+        () => setReloadTick((tick) => tick + 1),
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          setReloadTick((tick) => tick + 1)
+        }
+      })
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
   }, [])
 
   const filtered = useMemo(() => {
@@ -105,7 +133,7 @@ export default function ArbitragesPage() {
         delete next[item.id]
         return next
       })
-      await fetchArbitrages()
+      setReloadTick((tick) => tick + 1)
     } catch (err) {
       setRowErrors((prev) => ({
         ...prev,
@@ -146,7 +174,11 @@ export default function ArbitragesPage() {
           className="flex flex-wrap items-center justify-between gap-3 rounded border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] px-4 py-3 text-xs text-[var(--color-status-danger-text)]"
         >
           <span>{loadError}</span>
-          <Button variant="secondary" size="sm" onClick={fetchArbitrages}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setReloadTick((tick) => tick + 1)}
+          >
             Réessayer
           </Button>
         </div>
