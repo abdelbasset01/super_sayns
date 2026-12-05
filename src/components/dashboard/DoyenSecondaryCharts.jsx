@@ -10,11 +10,11 @@ import {
 } from './doyenUtils'
 
 const CARD_CLASS =
-  'doyen-fade-in flex h-full flex-col rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_12px_32px_-22px_rgba(16,24,40,0.35)] sm:p-6'
+  'doyen-fade-in flex h-full flex-col rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5  sm:p-6'
 
 function EmptyBox({ message }) {
   return (
-    <div className="flex min-h-[180px] flex-1 items-center justify-center rounded-lg border border-dashed border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-4 text-center text-[13px] text-[var(--color-text-secondary)]">
+    <div className="flex min-h-[180px] flex-1 items-center justify-center rounded-md border border-dashed border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-4 text-center text-[13px] text-[var(--color-text-secondary)]">
       {message}
     </div>
   )

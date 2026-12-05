@@ -52,7 +52,7 @@ export default function DoyenOccupancyChart({ occupancy = [], weekStart }) {
   return (
     <section
       aria-labelledby="doyen-occupancy-title"
-      className="doyen-fade-in rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_12px_32px_-22px_rgba(16,24,40,0.35)] sm:p-6"
+      className="doyen-fade-in rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5  sm:p-6"
     >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 text-start">
@@ -72,7 +72,7 @@ export default function DoyenOccupancyChart({ occupancy = [], weekStart }) {
         <div
           role="group"
           aria-label="Mesure affichée dans le graphique"
-          className="inline-flex shrink-0 self-start rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-0.5"
+          className="inline-flex shrink-0 self-start rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-0.5"
         >
           {MODES.map((item) => {
             const selected = mode === item.id
@@ -84,7 +84,7 @@ export default function DoyenOccupancyChart({ occupancy = [], weekStart }) {
                 aria-pressed={selected}
                 className={`rounded-md px-3 py-1.5 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
                   selected
-                    ? 'bg-[var(--color-bg-surface)] text-[var(--color-text-primary)] shadow-[0_1px_2px_rgba(16,24,40,0.12)]'
+                    ? 'bg-[var(--color-bg-surface)] text-[var(--color-text-primary)] shadow-[var(--shadow-overlay)]'
                     : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
                 }`}
               >
@@ -98,7 +98,7 @@ export default function DoyenOccupancyChart({ occupancy = [], weekStart }) {
       {/* Hover/focus detail readout (tooltip equivalent, never overflows). */}
       <div
         aria-live="polite"
-        className="mt-4 flex min-h-[38px] items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2 text-[12px] text-[var(--color-text-secondary)]"
+        className="mt-4 flex min-h-[38px] items-center gap-2 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2 text-[12px] text-[var(--color-text-secondary)]"
       >
         {activeRow ? (
           <>
@@ -126,7 +126,7 @@ export default function DoyenOccupancyChart({ occupancy = [], weekStart }) {
       </div>
 
       {rows.length === 0 ? (
-        <div className="mt-4 rounded-lg border border-dashed border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-4 py-10 text-center text-[13px] text-[var(--color-text-secondary)]">
+        <div className="mt-4 rounded-md border border-dashed border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-4 py-10 text-center text-[13px] text-[var(--color-text-secondary)]">
           Aucune donnée d’occupation pour cette semaine.
         </div>
       ) : (
@@ -191,7 +191,7 @@ export default function DoyenOccupancyChart({ occupancy = [], weekStart }) {
         </div>
       )}
 
-      <div className="mt-4 flex items-start gap-2 rounded-lg border border-[var(--color-primary-border)] bg-[var(--color-primary-soft)] px-3 py-2 text-[13px] text-[var(--color-primary-dark)]">
+      <div className="mt-4 flex items-start gap-2 rounded-md border border-[var(--color-primary-border)] bg-[var(--color-primary-soft)] px-3 py-2 text-[13px] text-[var(--color-primary-dark)]">
         <TrendingUp className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <p>{insight}</p>
       </div>

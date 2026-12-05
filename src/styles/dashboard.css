@@ -1,5 +1,6 @@
 /* Subtle entrance / chart animations for the Dean dashboard.
-   Motion is short (≤ 500 ms) and disabled for reduced-motion users. */
+   Motion follows the Qaa scale: 150 ms ease-out only, disabled for
+   reduced-motion users. */
 
 @keyframes doyen-fade-in {
   from {
@@ -31,17 +32,17 @@
 }
 
 .doyen-fade-in {
-  animation: doyen-fade-in 380ms ease-out both;
+  animation: doyen-fade-in var(--motion-fast) both;
 }
 
 .doyen-bar-fill {
   transform-origin: left center;
-  animation: doyen-bar-grow-x 440ms ease-out both;
+  animation: doyen-bar-grow-x var(--motion-fast) both;
 }
 
 .doyen-vbar {
   transform-origin: bottom center;
-  animation: doyen-bar-grow-y 440ms ease-out both;
+  animation: doyen-bar-grow-y var(--motion-fast) both;
 }
 
 /* RTL: bars grow from the inline start (the right edge). */

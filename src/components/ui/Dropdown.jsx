@@ -34,7 +34,7 @@ export default function Dropdown({
       {trigger({ open, toggle, close })}
       {open && (
         <div
-          className={`fixed inset-x-3 top-15 z-40 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] sm:absolute sm:inset-x-auto sm:top-full sm:mt-1.5 ${
+          className={`qaa-pop-in fixed inset-x-3 top-15 z-40 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] shadow-[var(--shadow-overlay)] sm:absolute sm:inset-x-auto sm:top-full sm:mt-1.5 ${
             align === 'left' ? 'sm:left-0' : 'sm:right-0'
           } ${panelWidthClass}`}
         >

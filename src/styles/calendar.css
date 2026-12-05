@@ -1,4 +1,6 @@
-/* Styles sobres FullCalendar intégrés à la charte Qaa R13 */
+/* Styles FullCalendar intégrés à la charte Qaa R13.
+   Présentation uniquement : aucune règle métier ici. */
+
 .unispace-calendar .fc {
   font-family: 'IBM Plex Sans', system-ui, sans-serif;
   font-size: 12px;
@@ -6,18 +8,18 @@
   --fc-border-color: var(--color-border);
   --fc-page-bg-color: var(--color-bg-surface);
   --fc-neutral-bg-color: var(--color-bg-subtle);
-  --fc-today-bg-color: color-mix(in srgb, var(--color-primary-soft) 55%, white);
+  --fc-today-bg-color: color-mix(in srgb, var(--color-primary-soft) 60%, white);
   --fc-now-indicator-color: var(--color-accent);
   --fc-button-bg-color: var(--color-bg-surface);
-  --fc-button-border-color: var(--color-border);
+  --fc-button-border-color: var(--color-border-strong);
   --fc-button-text-color: var(--color-text-primary);
   --fc-button-hover-bg-color: var(--color-bg-hover);
-  --fc-button-hover-border-color: var(--color-border-strong);
+  --fc-button-hover-border-color: var(--color-primary-border);
   --fc-button-active-bg-color: var(--color-primary);
   --fc-button-active-border-color: var(--color-primary);
-  /* FullCalendar defaults the event text to white (#fff), which is
-     unreadable on our light pastel event colours in week/day view. */
-  --fc-event-text-color: #1a1a1a;
+  /* FullCalendar passe le texte des évènements en blanc par défaut, illisible
+     sur nos teintes pastel : on force une encre sombre. */
+  --fc-event-text-color: var(--color-text-primary);
 }
 
 .unispace-calendar .fc .fc-toolbar {
@@ -27,18 +29,32 @@
 }
 
 .unispace-calendar .fc .fc-toolbar-title {
-  font-size: 15px;
+  font-size: var(--font-size-section);
+  line-height: var(--leading-section);
   font-weight: 600;
   color: var(--color-text-primary);
 }
 
+/* Barre d’outils = boutons secondaires de la charte (36 px, rayon 6 px). */
 .unispace-calendar .fc .fc-button {
-  font-size: 12px;
-  font-weight: 500;
-  padding: 5px 10px;
-  border-radius: 4px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-card);
+  border-width: 1px;
   box-shadow: none !important;
+  font-size: var(--font-size-small);
+  line-height: var(--leading-small);
+  font-weight: 500;
   text-transform: none;
+  transition:
+    background-color var(--motion-fast),
+    border-color var(--motion-fast),
+    color var(--motion-fast);
+}
+
+.unispace-calendar .fc .fc-button:hover {
+  background-color: var(--color-bg-hover);
+  border-color: var(--color-primary-border);
 }
 
 .unispace-calendar .fc .fc-button-primary:not(:disabled).fc-button-active,
@@ -48,61 +64,88 @@
   color: #ffffff;
 }
 
-.unispace-calendar .fc .fc-col-header-cell {
-  background-color: var(--color-bg-subtle);
-  font-weight: 600;
-  padding: 6px 4px;
+.unispace-calendar .fc .fc-button:focus-visible {
+  outline: 2px solid var(--color-primary) !important;
+  outline-offset: 2px !important;
 }
 
+.unispace-calendar .fc .fc-col-header-cell {
+  background-color: var(--color-bg-subtle);
+  border-color: var(--color-border);
+  padding: 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--color-text-secondary);
+}
+
+.unispace-calendar .fc .fc-daygrid-day-number,
 .unispace-calendar .fc .fc-timegrid-slot-label-cushion,
 .unispace-calendar .fc .fc-list-event-time {
   font-variant-numeric: tabular-nums;
 }
 
-.unispace-calendar .fc .fc-event {
-  border-radius: 4px;
-  box-shadow: none !important;
-  padding: 2px 4px;
-  cursor: pointer;
+.unispace-calendar .fc .fc-daygrid-day.fc-day-today,
+.unispace-calendar .fc .fc-timegrid-col.fc-day-today {
+  background-color: var(--fc-today-bg-color);
 }
 
-/* 5 teintes distinctes par type d'usage (lisibles sur fond clair, pas uniquement vert/rouge) */
+.unispace-calendar .fc .fc-event {
+  border-radius: var(--radius-card);
+  box-shadow: none !important;
+  padding: 2px 5px;
+  cursor: pointer;
+  transition:
+    filter var(--motion-fast),
+    border-color var(--motion-fast);
+}
+
+.unispace-calendar .fc .fc-event:hover {
+  filter: brightness(0.97);
+}
+
+.unispace-calendar .fc .fc-event-title,
+.unispace-calendar .fc .fc-event-time {
+  font-weight: 500;
+}
+
+/* 5 teintes distinctes par type d’usage (lisibles sur fond clair). */
 .unispace-calendar .fc-event.fc-usage-cours {
-  background-color: #E8F1EB;
-  border-color: #1F6B3F;
-  color: #14532D;
-  --fc-event-text-color: #14532D;
+  background-color: #e8f1eb;
+  border-color: #1f6b3f;
+  color: #14532d;
+  --fc-event-text-color: #14532d;
 }
 
 .unispace-calendar .fc-event.fc-usage-examen {
-  background-color: #FCECEC;
-  border-color: #B3261E;
-  color: #8F1D18;
-  --fc-event-text-color: #8F1D18;
+  background-color: #fcecec;
+  border-color: #b3261e;
+  color: #8f1d18;
+  --fc-event-text-color: #8f1d18;
 }
 
 .unispace-calendar .fc-event.fc-usage-evenement {
-  background-color: #EBF0F8;
-  border-color: #2E589E;
-  color: #1E3A6D;
-  --fc-event-text-color: #1E3A6D;
+  background-color: #ebf0f8;
+  border-color: #2e589e;
+  color: #1e3a6d;
+  --fc-event-text-color: #1e3a6d;
 }
 
 .unispace-calendar .fc-event.fc-usage-reunion {
-  background-color: #FCF4E6;
-  border-color: #B87314;
-  color: #7C4A08;
-  --fc-event-text-color: #7C4A08;
+  background-color: #fcf4e6;
+  border-color: #b87314;
+  color: #7c4a08;
+  --fc-event-text-color: #7c4a08;
 }
 
 .unispace-calendar .fc-event.fc-usage-libre {
-  background-color: #EEF1F0;
-  border-color: #6B7570;
-  color: #3B4440;
-  --fc-event-text-color: #3B4440;
+  background-color: #eef1f0;
+  border-color: #6b7570;
+  color: #3b4440;
+  --fc-event-text-color: #3b4440;
 }
 
-/* Styles de bordure par statut */
+/* Styles de bordure par statut. */
 .unispace-calendar .fc-event.fc-status-confirmee {
   border-style: solid !important;
   border-width: 1.5px !important;
@@ -128,5 +171,10 @@
 @media (max-width: 640px) {
   .unispace-calendar .fc .fc-toolbar-title {
     font-size: 14px;
+    line-height: 20px;
+  }
+
+  .unispace-calendar .fc .fc-button {
+    min-height: 40px;
   }
 }

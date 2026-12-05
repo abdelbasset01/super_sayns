@@ -19,7 +19,7 @@ function ErrorState({ message, onRetry }) {
   return (
     <div
       role="alert"
-      className="rounded-xl border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] p-6 text-start"
+      className="rounded-md border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] p-6 text-start"
     >
       <div className="flex items-start gap-3">
         <AlertTriangle

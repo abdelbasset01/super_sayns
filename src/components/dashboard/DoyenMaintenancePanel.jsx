@@ -9,7 +9,7 @@ export default function DoyenMaintenancePanel({ rooms = [] }) {
   return (
     <section
       aria-labelledby="doyen-maintenance-title"
-      className="doyen-fade-in rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_12px_32px_-22px_rgba(16,24,40,0.35)] sm:p-6"
+      className="doyen-fade-in rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5  sm:p-6"
     >
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
@@ -35,7 +35,7 @@ export default function DoyenMaintenancePanel({ rooms = [] }) {
       </header>
 
       {count === 0 ? (
-        <div className="mt-4 flex flex-col items-center gap-2 rounded-lg border border-dashed border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-4 py-8 text-center">
+        <div className="mt-4 flex flex-col items-center gap-2 rounded-md border border-dashed border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-4 py-8 text-center">
           <span className="grid h-11 w-11 place-items-center rounded-full bg-[var(--color-bg-surface)] text-[var(--color-primary)]">
             <Wrench className="h-5 w-5" aria-hidden="true" />
           </span>

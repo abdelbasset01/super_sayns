@@ -22,7 +22,7 @@ export default function SearchFilterBar({
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder={searchPlaceholder}
           aria-label={searchPlaceholder}
-          className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] py-1.5 pr-3 pl-9 text-[13px] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-primary)] focus:bg-[var(--color-bg-surface)] focus:outline-none"
+          className="h-10 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] pr-3 pl-9 text-sm text-[var(--color-text-primary)] transition-[border-color,background-color] duration-150 ease-out placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-primary)] focus:bg-[var(--color-bg-surface)] sm:h-9"
         />
       </div>
 
@@ -37,7 +37,7 @@ export default function SearchFilterBar({
               value={filter.value}
               onChange={(e) => filter.onChange(e.target.value)}
               aria-label={filter.label}
-              className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 py-1.5 text-[13px] text-[var(--color-text-primary)] focus:border-[var(--color-primary)] focus:outline-none"
+              className="h-10 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 text-sm text-[var(--color-text-primary)] transition-[border-color,background-color] duration-150 ease-out focus:border-[var(--color-primary)] sm:h-9"
             >
               {filter.options.map((opt) => (
                 <option key={opt.value} value={opt.value}>

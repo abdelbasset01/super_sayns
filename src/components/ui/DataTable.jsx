@@ -36,14 +36,15 @@ export default function DataTable({
     <div className="overflow-hidden rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
       <div className={`overflow-x-auto overflow-y-auto ${maxHeightClass}`}>
         <table
-          className={`w-full ${minWidthClass} border-collapse text-left text-xs tabular-nums`}
+          className={`w-full ${minWidthClass} border-collapse text-left text-sm`}
         >
           <thead>
-            <tr className="border-b border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-primary)]">
+            <tr className="border-b border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]">
               {columns.map((col) => (
                 <th
                   key={col.key}
-                  className={`sticky top-0 z-10 border-b border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2 font-semibold whitespace-nowrap ${
+                  scope="col"
+                  className={`sticky top-0 z-10 h-11 border-b border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-[13px] text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap ${
                     col.align === 'right' ? 'text-right' : 'text-left'
                   } ${col.headerClassName || ''}`}
                 >
@@ -62,23 +63,40 @@ export default function DataTable({
                 <tr
                   key={row[keyField]}
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
-                  className={`${
+                  className={`transition-colors duration-150 ease-out ${
                     onRowClick
-                      ? 'cursor-pointer hover:bg-[var(--color-bg-hover)]'
-                      : 'hover:bg-[var(--color-bg-hover)]/65'
+                      ? 'cursor-pointer hover:bg-[var(--color-row-hover)]'
+                      : 'hover:bg-[var(--color-row-hover)]/70'
                   } ${extraClass}`}
                 >
-                {columns.map((col) => (
-                  <td
-                    key={col.key}
-                    className={`px-3 py-2.5 align-middle ${
-                      col.align === 'right' ? 'text-right' : 'text-left'
-                    } ${col.cellClassName || ''}`}
-                  >
-                    {col.render ? col.render(row) : row[col.key]}
-                  </td>
-                ))}
-              </tr>
+                  {columns.map((col) => {
+                    const content = col.render
+                      ? col.render(row)
+                      : row[col.key]
+                    const isPrimitive =
+                      typeof content === 'string' ||
+                      typeof content === 'number'
+                    return (
+                      <td
+                        key={col.key}
+                        className={`px-3 py-[11px] align-middle ${
+                          col.align === 'right' ? 'text-right' : 'text-left'
+                        } ${col.cellClassName || ''}`}
+                      >
+                        {isPrimitive ? (
+                          <span
+                            className="block max-w-[320px] truncate"
+                            title={String(content)}
+                          >
+                            {content}
+                          </span>
+                        ) : (
+                          content
+                        )}
+                      </td>
+                    )
+                  })}
+                </tr>
               )
             })}
           </tbody>

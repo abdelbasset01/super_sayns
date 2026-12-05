@@ -10,7 +10,7 @@ export default function OccupancyChart() {
   )
 
   return (
-    <section className="flex h-full flex-col rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
+    <section className="flex h-full flex-col rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
       <div className="flex flex-col gap-3 border-b border-[var(--color-border)] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">

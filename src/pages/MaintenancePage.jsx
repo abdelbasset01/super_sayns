@@ -522,11 +522,11 @@ function AtsLiveMaintenanceView() {
       )}
 
       {loading ? (
-        <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-6 text-center text-xs text-[var(--color-text-secondary)]">
+        <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-6 text-center text-xs text-[var(--color-text-secondary)]">
           Chargement des signalements...
         </div>
       ) : (
-        <div className="overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
+        <div className="overflow-hidden rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
           <div className="[&>div]:rounded-none [&>div]:border-0">
             <DataTable
               columns={columns}
@@ -921,7 +921,7 @@ function MockMaintenanceView() {
         ]}
       />
 
-      <div className="overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
+      <div className="overflow-hidden rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
         <div className="[&>div]:rounded-none [&>div]:border-0">
           <DataTable
             columns={columns}

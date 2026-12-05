@@ -1,8 +1,14 @@
 /*
  * Qaa R13 — Design Tokens (Identité Université Badji Mokhtar – Annaba)
+ *
+ * Presentation only. Every page consumes these variables through the shared
+ * UI components, so changing a value here updates the whole intranet.
  */
 
 :root {
+  color-scheme: light;
+
+  /* Marque */
   --color-primary: #1F6B3F;
   --color-primary-dark: #17522F;
   --color-primary-soft: #E8F1EB;
@@ -13,18 +19,19 @@
   --color-primary-active: color-mix(in srgb, var(--color-primary) 78%, white 22%);
   --color-primary-border: color-mix(in srgb, var(--color-primary) 30%, white);
 
-  /* Surfaces et arrière-plans */
-  --color-bg-app: #F7F9F7;
+  /* Surfaces et arrière-plans — une seule famille de gris chauds */
+  --color-bg-app: #F6F8F6;
   --color-bg-surface: #FFFFFF;
-  --color-bg-subtle: #EFF3EF;
-  --color-bg-hover: #EBF0EB;
+  --color-bg-subtle: #F2F5F2;
+  --color-bg-hover: #EDF2EE;
+  --color-row-hover: #F1F7F2;
 
   /* Typographie et bordures */
-  --color-text-primary: #1A1A1A;
-  --color-text-secondary: #55605A;
-  --color-text-muted: #5F6B64;
-  --color-border: #D8DED8;
-  --color-border-strong: #BFC8BF;
+  --color-text-primary: #1F2421;
+  --color-text-secondary: #5A625D;
+  --color-text-muted: #6E7570;
+  --color-border: #DDE3DD;
+  --color-border-strong: #C4CCC5;
 
   /* Barre latérale (basée sur --color-primary et --color-primary-dark) */
   --color-sidebar-bg: var(--color-primary);
@@ -53,4 +60,42 @@
   --color-status-neutral-text: #3F4541;
   --color-status-neutral-bg: #EEF0EE;
   --color-status-neutral-border: #CED4CE;
+
+  /* Arbitrage (violet) et maintenance (gris-bleu) */
+  --color-status-violet-text: #4C3C86;
+  --color-status-violet-bg: #F1EEFA;
+  --color-status-violet-border: #D3C9EC;
+
+  --color-status-slate-text: #31506A;
+  --color-status-slate-bg: #ECF2F6;
+  --color-status-slate-border: #C5D5E0;
+
+  /* Échelle d’espacement : 4 / 8 / 12 / 16 / 24 / 32 / 48 px */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* Rayons : 6 px pour cartes, champs et boutons ; pastilles uniquement */
+  --radius-card: 6px;
+  --radius-pill: 999px;
+
+  /* Échelle typographique IBM Plex Sans */
+  --font-size-page: 22px;
+  --leading-page: 28px;
+  --font-size-section: 16px;
+  --leading-section: 24px;
+  --font-size-body: 14px;
+  --leading-body: 22px;
+  --font-size-small: 12px;
+  --leading-small: 18px;
+
+  /* Élévation réservée aux overlays (modales, tiroirs, menus) */
+  --shadow-overlay: 0 8px 24px rgba(16, 40, 24, 0.12);
+
+  /* Mouvement */
+  --motion-fast: 150ms ease-out;
 }

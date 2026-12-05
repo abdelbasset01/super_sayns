@@ -291,7 +291,7 @@ export default function TimetablePage() {
 
       {/* VUE MOIS */}
       {viewMode === 'month' && (
-        <section className="overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
+        <section className="overflow-hidden rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
           <div className="flex items-center justify-between border-b border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-4 py-2.5">
             <h2 className="text-xs font-semibold text-[var(--color-text-primary)]">
               {MONTH_LABEL} — Vue mensuelle synthétique
@@ -347,7 +347,7 @@ export default function TimetablePage() {
 
       {/* VUE PAR SALLE (Matrice Salles x Créneaux) */}
       {viewMode === 'rooms' && (
-        <div className="overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
+        <div className="overflow-hidden rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] border-collapse text-left text-xs">
               <thead>
@@ -426,7 +426,7 @@ export default function TimetablePage() {
             onAction={handleReset}
           />
         ) : (
-          <div className="overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
+          <div className="overflow-hidden rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[740px] border-collapse text-left text-xs">
                 <thead>

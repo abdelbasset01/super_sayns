@@ -9,7 +9,7 @@ import {
 } from './doyenUtils'
 
 const CARD_CLASS =
-  'doyen-fade-in rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_12px_32px_-22px_rgba(16,24,40,0.35)]'
+  'doyen-fade-in rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 '
 
 function KpiIcon({ icon: Icon, tone = 'primary' }) {
   const tones = {
@@ -21,7 +21,7 @@ function KpiIcon({ icon: Icon, tone = 'primary' }) {
   return (
     <span
       aria-hidden="true"
-      className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${tones[tone] || tones.primary}`}
+      className={`grid h-9 w-9 shrink-0 place-items-center rounded-md ${tones[tone] || tones.primary}`}
     >
       <Icon className="h-4 w-4" />
     </span>

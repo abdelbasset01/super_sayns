@@ -16,12 +16,17 @@
     min-height: 100vh;
     background-color: var(--color-bg-app);
     color: var(--color-text-primary);
-    font-size: 14px;
-    line-height: 1.5;
+    font-size: var(--font-size-body);
+    line-height: var(--leading-body);
   }
 
   a {
     color: var(--color-primary);
+  }
+
+  /* Chiffres alignés dans tous les tableaux (totaux, heures, pourcentages). */
+  table {
+    font-variant-numeric: tabular-nums;
   }
 
   button:not(:disabled),
@@ -30,8 +35,87 @@
     cursor: pointer;
   }
 
+  /* Anneau de focus uniforme et visible partout (WCAG AA). */
   *:focus-visible {
-    outline: 2px solid var(--color-primary);
-    outline-offset: 2px;
+    outline: 2px solid var(--color-primary) !important;
+    outline-offset: 2px !important;
+  }
+
+  ::selection {
+    background-color: var(--color-primary-soft);
+    color: var(--color-primary-dark);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Animations d’overlay — 150 ms ease-out, jamais plus.
+   -------------------------------------------------------------------------- */
+
+@keyframes qaa-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes qaa-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes qaa-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes qaa-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.qaa-overlay-in {
+  animation: qaa-overlay-in var(--motion-fast) both;
+}
+
+.qaa-pop-in {
+  animation: qaa-pop-in var(--motion-fast) both;
+}
+
+.qaa-dialog-in {
+  animation: qaa-dialog-in var(--motion-fast) both;
+}
+
+.qaa-drawer-in {
+  animation: qaa-drawer-in var(--motion-fast) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

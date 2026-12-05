@@ -499,10 +499,10 @@ export default function RoomDistributionPage() {
                       setModalFloorFilter('all')
                     }
                   }}
-                  className={`group flex cursor-pointer flex-col justify-between rounded-lg border p-4 text-left transition-all ${
+                  className={`group flex cursor-pointer flex-col justify-between rounded-md border p-4 text-left transition-colors duration-150 ease-out ${
                     allBuildingSelected || someBuildingSelected
-                      ? 'border-[var(--color-primary)] bg-[var(--color-primary-soft)]/30 shadow-sm'
-                      : 'border-[var(--color-border)] bg-[var(--color-bg-surface)] hover:border-[var(--color-primary)]/60 hover:shadow-sm'
+                      ? 'border-[var(--color-primary)] bg-[var(--color-primary-soft)]/30'
+                      : 'border-[var(--color-border)] bg-[var(--color-bg-surface)] hover:border-[var(--color-primary-border)] hover:bg-[var(--color-bg-hover)]'
                   }`}
                 >
                   <div className="space-y-3">
