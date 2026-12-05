@@ -1,0 +1,58 @@
+/* Subtle entrance / chart animations for the Dean dashboard.
+   Motion is short (≤ 500 ms) and disabled for reduced-motion users. */
+
+@keyframes doyen-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes doyen-bar-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes doyen-bar-grow-y {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.doyen-fade-in {
+  animation: doyen-fade-in 380ms ease-out both;
+}
+
+.doyen-bar-fill {
+  transform-origin: left center;
+  animation: doyen-bar-grow-x 440ms ease-out both;
+}
+
+.doyen-vbar {
+  transform-origin: bottom center;
+  animation: doyen-bar-grow-y 440ms ease-out both;
+}
+
+/* RTL: bars grow from the inline start (the right edge). */
+[dir='rtl'] .doyen-bar-fill {
+  transform-origin: right center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doyen-fade-in,
+  .doyen-bar-fill,
+  .doyen-vbar {
+    animation: none;
+  }
+}

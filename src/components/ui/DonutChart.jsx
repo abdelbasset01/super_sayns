@@ -4,7 +4,15 @@
  * Simple SVG donut chart (no dependencies).
  * segments: [{ label, value, color }]
  */
-export default function DonutChart({ segments, size = 160, thickness = 28, centerLabel, centerValue }) {
+export default function DonutChart({
+  segments,
+  size = 160,
+  thickness = 28,
+  centerLabel,
+  centerValue,
+  ariaLabel = 'Statistiques des salles',
+  formatValue = (value) => value,
+}) {
   const total = segments.reduce((s, seg) => s + (Number(seg.value) || 0), 0)
   const radius = (size - thickness) / 2
   const circumference = 2 * Math.PI * radius
@@ -30,7 +38,7 @@ export default function DonutChart({ segments, size = 160, thickness = 28, cente
   return (
     <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-center sm:gap-6">
       <div className="relative shrink-0" style={{ width: size, height: size }}>
-        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Statistiques des salles">
+        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={ariaLabel}>
           <circle
             cx={size / 2}
             cy={size / 2}
@@ -74,7 +82,7 @@ export default function DonutChart({ segments, size = 160, thickness = 28, cente
                   <span className="truncate text-[var(--color-text-primary)]">{seg.label}</span>
                 </div>
                 <span className="shrink-0 tabular-nums text-[var(--color-text-secondary)]">
-                  <span className="font-semibold text-[var(--color-text-primary)]">{value}</span> ({pct}%)
+                  <span className="font-semibold text-[var(--color-text-primary)]">{formatValue(value)}</span> ({pct}%)
                 </span>
               </div>
               <div className="h-1.5 w-full overflow-hidden rounded bg-[var(--color-bg-subtle,#f3f4f6)]">
