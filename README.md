@@ -1,4 +1,4 @@
-# super_sayns — UniSpace R13
+# Qaa (قاعة) – Gestion des salles et des locaux universitaires (module R13)
 
 Plateforme universitaire de gestion du patrimoine et de l'occupation des salles (Université Badji Mokhtar – Annaba), module **R13** du PUI v6.0.
 
@@ -13,7 +13,7 @@ npm run dev
 ## Base de données (Supabase)
 
 1. Exécuter `supabase/schema.sql` puis `supabase/seed.sql`.
-2. Exécuter les migrations dans l'ordre (`supabase/migrations/002_*.sql` à `011_*.sql`).
+2. Exécuter les migrations dans l'ordre (`supabase/migrations/002_*.sql` à `012_*.sql`). La migration `012_chef_affectation_cours.sql` crée les fonctions d'affectation des cours par le chef de département ; sans elle, la page « Affectation des cours » affiche une erreur de session/migration.
 3. Exécuter `select public.reset_demo();` pour initialiser le jeu de démonstration.
 
 ## Comptes de démonstration (mot de passe : `Demo2026!`)

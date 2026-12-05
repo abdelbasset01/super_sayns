@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Button from '../components/ui/Button'
 import DataTable from '../components/ui/DataTable'
+import DonutChart from '../components/ui/DonutChart'
 import PageHeader from '../components/ui/PageHeader'
 import PriorityBadge from '../components/ui/PriorityBadge'
 import StatusBadge from '../components/ui/StatusBadge'
@@ -418,17 +419,26 @@ export default function DashboardPage() {
         }
       />
 
-      {/* Synthèse chiffrée sobre (ligne unique avec séparateurs 1px, sans tuiles colorées) */}
-      <section aria-label="Indicateurs des locaux">
-        <div className="grid grid-cols-2 divide-x divide-y divide-[var(--color-border)] rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] sm:grid-cols-3 lg:grid-cols-6 lg:divide-y-0">
+      {/* Statistiques des salles (graphique) */}
+      <section aria-label="Statistiques des salles" className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 text-left">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">Statistiques des salles</h2>
+          <p className="text-[11px] text-[var(--color-text-secondary)]">Répartition en temps réel</p>
+        </div>
+        <DonutChart
+          centerLabel="Salles"
+          centerValue={data.summaryCounts.totalRooms}
+          segments={[
+            { label: 'Salles libres', value: data.summaryCounts.availableRooms, color: '#16a34a' },
+            { label: 'Salles occupées', value: data.summaryCounts.occupiedRooms, color: '#dc2626' },
+            { label: 'En maintenance', value: data.summaryCounts.maintenanceRooms, color: '#f59e0b' },
+          ]}
+        />
+        <div className="mt-4 grid grid-cols-2 gap-2 border-t border-[var(--color-border)] pt-3 sm:grid-cols-3 lg:grid-cols-6">
           {summaryRows.map((item) => (
-            <div key={item.label} className="px-3.5 py-3 text-left">
-              <p className="text-[11px] text-[var(--color-text-secondary)]">
-                {item.label}
-              </p>
-              <p className="mt-1 text-xl font-semibold tabular-nums text-[var(--color-text-primary)]">
-                {item.value}
-              </p>
+            <div key={item.label} className="text-left">
+              <p className="text-[11px] text-[var(--color-text-secondary)]">{item.label}</p>
+              <p className="mt-0.5 text-base font-semibold tabular-nums text-[var(--color-text-primary)]">{item.value}</p>
             </div>
           ))}
         </div>

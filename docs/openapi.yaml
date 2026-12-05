@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: UniSpace R13 — API Disponibilité & Réservation (PUI v6.0)
+  title: Qaa API – R13 Disponibilité et réservations
   version: 1.0.0
   description: |
     API REST exposée par le module R13 (Patrimoine & occupation des salles) pour les autres modules du PUI :

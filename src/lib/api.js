@@ -4,9 +4,12 @@ import { supabase } from './supabase'
 export { supabase }
 
 export const BRAND_CONFIG = {
-  logoPath: '/logo.svg',
+  logoPath: '/logo.png',
+  appName: 'Qaa',
+  appNameAr: 'قاعة',
   universityName: 'Université Badji Mokhtar – Annaba',
   subtitle: 'Gestion des salles',
+  tagline: 'La bonne salle, au bon moment.',
 }
 
 export const ROLE_LABELS = {
@@ -18,31 +21,14 @@ export const ROLE_LABELS = {
   rectorat: 'Rectorat',
 }
 
-export const ENTRY_GROUPS = [
-  {
-    id: 'etudiant',
-    label: 'Étudiant',
-    description: 'Connexion par matricule étudiant',
-    authMode: 'matricule',
-  },
-  {
-    id: 'enseignant',
-    label: 'Enseignant',
-    description: 'Connexion par email universitaire',
-    authMode: 'email',
-  },
-  {
-    id: 'ats',
-    label: 'Personnel ATS',
-    description: 'Gestion des locaux et maintenance',
-    authMode: 'email',
-  },
-  {
-    id: 'administration',
-    label: 'Administration',
-    description: 'Chef de département, doyen de la faculté, rectorat',
-    authMode: 'email',
-  },
+export const DEMO_ACCOUNTS = [
+  { id: 'etudiant', label: 'Étudiant' },
+  { id: 'enseignant', label: 'Enseignant' },
+  { id: 'ats', label: 'ATS' },
+  { id: 'chef_departement', label: 'Chef de département' },
+  { id: 'faculte', label: 'Doyen Sciences' },
+  { id: 'doyen_medecine', label: 'Doyen Médecine' },
+  { id: 'rectorat', label: 'Rectorat' },
 ]
 
 export const ROLE_NAVIGATION = {
@@ -180,23 +166,20 @@ function formatFrenchTimestamp(iso) {
   })
 }
 
-export function getDemoCredentials(entryGroupId, adminRole = 'chef_departement') {
-  const targetRole =
-    entryGroupId === 'administration' ? adminRole : entryGroupId
-  const demoEmails = {
-    etudiant: 'etudiant@demo.dz',
-    enseignant: 'enseignant@demo.dz',
-    ats: 'ats@demo.dz',
-    chef_departement: 'chef_departement@demo.dz',
-    chef_medecine: 'chef.medecine@demo.dz',
-    faculte: 'doyen@demo.dz',
-    doyen_medecine: 'doyen.medecine@demo.dz',
-    rectorat: 'rectorat@demo.dz',
-  }
-  const demoPassword = import.meta.env.VITE_DEMO_PASSWORD || 'Demo2026!'
+const DEMO_EMAILS = {
+  etudiant: 'etudiant@demo.dz',
+  enseignant: 'enseignant@demo.dz',
+  ats: 'ats@demo.dz',
+  chef_departement: 'chef_departement@demo.dz',
+  faculte: 'doyen@demo.dz',
+  doyen_medecine: 'doyen.medecine@demo.dz',
+  rectorat: 'rectorat@demo.dz',
+}
+
+export function getDemoCredentials(accountId) {
   return {
-    identifier: demoEmails[targetRole] || '',
-    password: demoPassword,
+    identifier: DEMO_EMAILS[accountId] || '',
+    password: import.meta.env.VITE_DEMO_PASSWORD || 'Demo2026!',
   }
 }
 
@@ -291,17 +274,9 @@ export async function signInWithCredentials({ authMode, identifier, password }) 
 
   if (error || !data?.session?.user) {
     throw new Error(
-      authMode === 'matricule'
-        ? 'Matricule ou mot de passe incorrect.'
-        : 'Adresse email universitaire ou mot de passe incorrect.',
+      'Email universitaire, matricule ou mot de passe incorrect.',
     )
   }
-
-  // Log temporaire demandé pour vérifier la session Supabase (à retirer plus tard)
-  console.log('[Auth] Session active:', {
-    id: data.session.user.id,
-    email: data.session.user.email,
-  })
 
   return fetchUserProfile(data.session.user)
 }
@@ -1344,16 +1319,118 @@ export async function listDepartmentRooms(entityId) {
 }
 
 export async function listDepartmentTeachers() {
-  await requireSession()
+  const session = await requireSession()
 
-  const { data, error } = await supabase
+  const { data, error } = await supabase.rpc('list_dept_teachers_for_chef')
+  if (!error) return data || []
+
+  // Fallback when migration 012 is not applied: scope to caller's department.
+  const { data: me } = await supabase
+    .from('profiles')
+    .select('entity_id, role')
+    .eq('id', session.user.id)
+    .maybeSingle()
+
+  let q = supabase
     .from('profiles')
     .select('id, full_name, entity_id')
     .eq('role', 'enseignant')
     .order('full_name')
+  if (me?.entity_id) q = q.eq('entity_id', me.entity_id)
 
-  if (error) return []
+  const { data: rows, error: fbErr } = await q
+  if (fbErr) throw new Error(`Impossible de charger les enseignants : ${fbErr.message}`)
+  return rows || []
+}
+
+export async function listRoomsForAssignment({ start, end, headcount, equipment = [] }) {
+  await requireSession()
+  const { data, error } = await supabase.rpc('list_rooms_for_assignment', {
+    p_start: start || null,
+    p_end: end || null,
+    p_headcount: headcount ? Number(headcount) : null,
+    p_equipment: equipment || [],
+  })
+  if (error) {
+    const msg = error.message || ''
+    if (msg.includes('does not exist') || msg.includes('Could not find the function') || msg.includes('schema cache')) {
+      throw new Error(
+        "La migration 012_chef_affectation_cours.sql n'est pas appliquée sur Supabase. Appliquez-la dans le SQL Editor Supabase, puis rechargez la page.",
+      )
+    }
+    throw new Error(`Impossible de charger les salles disponibles : ${msg}`)
+  }
   return data || []
+}
+
+export async function chefAssignCourse({ teacherId, roomId, start, end, purpose, headcount, equipment = [] }) {
+  await requireSession()
+  const { data, error } = await supabase.rpc('chef_assign_course', {
+    p_teacher: teacherId,
+    p_room: Number(roomId),
+    p_start: start,
+    p_end: end,
+    p_purpose: purpose,
+    p_headcount: Number(headcount),
+    p_equipment: equipment || [],
+  })
+  if (error) {
+    const msg = error.message || ''
+    if (msg.includes('does not exist') || msg.includes('Could not find the function') || msg.includes('schema cache')) {
+      throw new Error(
+        "La migration 012_chef_affectation_cours.sql n'est pas appliquée sur Supabase. Appliquez-la dans le SQL Editor Supabase, puis rechargez la page.",
+      )
+    }
+    throw new Error(`Impossible d'affecter le cours : ${msg}`)
+  }
+  return data
+}
+
+export async function listDepartmentWeekBookings() {
+  await requireSession()
+  const now = new Date()
+  const day = now.getDay()
+  const diffToMon = (day + 6) % 7
+  const monday = new Date(now)
+  monday.setHours(0, 0, 0, 0)
+  monday.setDate(now.getDate() - diffToMon)
+  const sunday = new Date(monday)
+  sunday.setDate(monday.getDate() + 7)
+
+  const { data, error } = await supabase
+    .from('bookings')
+    .select(`
+      id, room_id, requester_id, start_at, end_at, purpose, usage, headcount, status, created_at,
+      rooms!inner(code, entity_id, buildings(name), entities(name, kind, parent_id)),
+      profiles!bookings_requester_id_fkey(full_name, entity_id)
+    `)
+    .eq('usage', 'cours')
+    .gte('start_at', monday.toISOString())
+    .lt('start_at', sunday.toISOString())
+    .order('start_at', { ascending: true })
+
+  if (error) {
+    throw new Error(`Impossible de charger les cours de la semaine : ${error.message}`)
+  }
+  const rows = data || []
+  return rows.map((b) => {
+    const parts = (b.purpose || '').split('|').map((x) => (x || '').trim())
+    const matiere = parts[0] || b.purpose || '-'
+    const groupe = parts[1] || '-'
+    return {
+      id: b.id,
+      teacher_name: b.profiles?.full_name || 'Enseignant',
+      teacher_entity_id: b.profiles?.entity_id,
+      matiere,
+      groupe,
+      room_code: b.rooms?.code || ('#' + b.room_id),
+      room_entity_id: b.rooms?.entity_id,
+      building: b.rooms?.buildings?.name || '',
+      start_at: b.start_at,
+      end_at: b.end_at,
+      status: b.status,
+    }
+  })
 }
 
 export async function listDepartmentAllocations(entityId) {

@@ -1,4 +1,5 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import SplashGate from './components/auth/SplashGate'
 import { GuestOnly, RequireAuth, RoleRoute } from './components/auth/RouteGuards'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import AppLayout from './layouts/AppLayout'
@@ -13,7 +14,6 @@ import MaintenancePage from './pages/MaintenancePage'
 import ManageRoomsPage from './pages/ManageRoomsPage'
 import ModulePlaceholderPage from './pages/ModulePlaceholderPage'
 import MyBookingsPage from './pages/MyBookingsPage'
-import NotFoundPage from './pages/NotFoundPage'
 import NotificationsPage from './pages/NotificationsPage'
 import ReportBreakdownPage from './pages/ReportBreakdownPage'
 import RequestsPage from './pages/RequestsPage'
@@ -130,8 +130,10 @@ function AppRoutes() {
           />
         ))}
 
-        <Route path="*" element={<NotFoundPage />} />
+        <Route path="*" element={<Navigate to="/connexion" replace />} />
       </Route>
+
+      <Route path="*" element={<Navigate to="/connexion" replace />} />
     </Routes>
   )
 }
@@ -140,7 +142,9 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <AppRoutes />
+        <SplashGate>
+          <AppRoutes />
+        </SplashGate>
       </BrowserRouter>
     </AuthProvider>
   )

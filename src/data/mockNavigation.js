@@ -78,7 +78,7 @@ export const NAV_GROUPS = [
 export const NAV_ITEMS = NAV_GROUPS.flatMap((group) => group.items)
 
 export const WORKSPACE_CONTEXT = {
-  platformName: 'UniSpace R13',
+  platformName: 'Qaa',
   institutionSubtitle: 'Administration des Espaces',
   academicPeriod: 'Semestre 1 • 2026–2027',
   environmentLabel: 'Données locales (hors ligne)',

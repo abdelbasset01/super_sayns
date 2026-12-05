@@ -75,7 +75,7 @@ export default function AppLayout() {
           to="/"
           onClick={() => isMobile && setMobileMenuPath(null)}
           title="Retour au tableau de bord"
-          aria-label={`${BRAND_CONFIG.universityName} — Retour au tableau de bord`}
+          aria-label={`${BRAND_CONFIG.appName} — ${BRAND_CONFIG.universityName} — Retour au tableau de bord`}
           className="group flex min-w-0 items-center gap-2.5 rounded transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
         >
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-[var(--color-border)] bg-white p-0.5">
@@ -86,11 +86,20 @@ export default function AppLayout() {
             />
           </div>
           <div className="min-w-0 text-left">
-            <p className="text-[13px] leading-tight font-semibold text-white group-hover:underline">
-              {BRAND_CONFIG.universityName}
+            <p className="flex items-baseline gap-1.5 leading-tight">
+              <span className="text-[15px] font-semibold text-white group-hover:underline">
+                {BRAND_CONFIG.appName}
+              </span>
+              <span
+                lang="ar"
+                dir="rtl"
+                className="text-[11px] font-medium text-[var(--color-sidebar-muted)]"
+              >
+                {BRAND_CONFIG.appNameAr}
+              </span>
             </p>
             <p className="mt-0.5 text-[11px] text-[var(--color-sidebar-muted)]">
-              {BRAND_CONFIG.subtitle}
+              {BRAND_CONFIG.universityName}
             </p>
           </div>
         </Link>

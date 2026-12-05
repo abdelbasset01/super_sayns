@@ -1,269 +1,168 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, ChevronRight } from 'lucide-react'
+import BrandLockup from '../components/auth/BrandLockup'
 import Button from '../components/ui/Button'
 import { FormField, TextInput } from '../components/ui/FormField'
 import { useAuth } from '../context/AuthContext'
-import {
-  BRAND_CONFIG,
-  ENTRY_GROUPS,
-  getDemoCredentials,
-} from '../lib/api'
+import { DEMO_ACCOUNTS, getDemoCredentials } from '../lib/api'
+
+function authModeFor(identifier) {
+  return identifier.trim().includes('@') ? 'email' : 'matricule'
+}
 
 export default function LoginPage() {
   const navigate = useNavigate()
   const { signIn, authNotice, clearAuthNotice } = useAuth()
 
-  const [selectedEntry, setSelectedEntry] = useState(null)
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  const handleSelectEntry = (entry) => {
-    setSelectedEntry(entry)
-    setIdentifier('')
-    setPassword('')
+  const submitCredentials = async (credentials) => {
+    if (submitting) return
     setError('')
     clearAuthNotice()
-  }
-
-  const handleFillDemo = (adminRole = 'chef_departement') => {
-    if (!selectedEntry) return
-    const creds = getDemoCredentials(selectedEntry.id, adminRole)
-    setIdentifier(creds.identifier)
-    setPassword(creds.password)
-    setError('')
-  }
-
-  const handleSubmit = async (event) => {
-    event.preventDefault()
-    if (!selectedEntry) return
-    setError('')
     setSubmitting(true)
     try {
       await signIn({
-        authMode: selectedEntry.authMode,
-        identifier,
-        password,
+        authMode: authModeFor(credentials.identifier),
+        identifier: credentials.identifier,
+        password: credentials.password,
       })
       navigate('/', { replace: true })
     } catch (err) {
-      setError(err.message || 'Échec de la connexion.')
+      setError(
+        err.message ||
+          'Connexion impossible. Vérifiez vos identifiants et réessayez.',
+      )
     } finally {
       setSubmitting(false)
     }
   }
 
+  const handleSubmit = (event) => {
+    event.preventDefault()
+    submitCredentials({ identifier, password })
+  }
+
+  const handleDemoLogin = (accountId) => {
+    const credentials = getDemoCredentials(accountId)
+    setIdentifier(credentials.identifier)
+    setPassword(credentials.password)
+    submitCredentials(credentials)
+  }
+
+  const handleIdentifierChange = (event) => {
+    setIdentifier(event.target.value)
+    if (error) setError('')
+    if (authNotice) clearAuthNotice()
+  }
+
+  const handlePasswordChange = (event) => {
+    setPassword(event.target.value)
+    if (error) setError('')
+    if (authNotice) clearAuthNotice()
+  }
+
+  const alertMessage = error || authNotice
+
   return (
     <div className="flex min-h-screen flex-col justify-center bg-[var(--color-bg-app)] px-3 py-8 sm:px-6">
-      <div className="mx-auto w-full max-w-md rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 sm:p-6">
-        {/* En-tête institutionnel */}
-        <div className="flex items-center gap-3 border-b-2 border-[var(--color-accent)] pb-4">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-0.5">
-            <img
-              src="/logo.png"
-              alt={BRAND_CONFIG.universityName}
-              className="h-full w-full object-contain"
-            />
-          </div>
-          <div className="min-w-0 text-left">
-            <p className="text-sm font-semibold text-[var(--color-text-primary)]">
-              {BRAND_CONFIG.universityName}
-            </p>
-            <p className="text-xs text-[var(--color-text-secondary)]">
-              {BRAND_CONFIG.subtitle}
-            </p>
-          </div>
-        </div>
+      <main className="mx-auto w-full max-w-md">
+        <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 sm:p-6">
+          <BrandLockup />
 
-        {authNotice && (
-          <div
-            role="alert"
-            className="mt-4 rounded border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] px-3 py-2 text-left text-xs text-[var(--color-status-danger-text)]"
-          >
-            {authNotice}
-          </div>
-        )}
-
-        {!selectedEntry ? (
-          <div className="mt-5">
-            <h1 className="text-left text-base font-semibold text-[var(--color-text-primary)]">
-              Qui êtes-vous ?
+          <div className="mt-5 border-t border-[var(--color-border)] pt-5">
+            <h1 className="text-center text-base font-semibold text-[var(--color-text-primary)]">
+              Connexion
             </h1>
-            <p className="mt-1 text-left text-xs text-[var(--color-text-secondary)]">
-              Sélectionnez votre catégorie pour accéder au formulaire de connexion.
-            </p>
-
-            <div className="mt-4 divide-y divide-[var(--color-border)] rounded border border-[var(--color-border)]">
-              {ENTRY_GROUPS.map((group) => (
-                <button
-                  key={group.id}
-                  type="button"
-                  onClick={() => handleSelectEntry(group)}
-                  className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors hover:bg-[var(--color-bg-hover)]"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-[var(--color-text-primary)]">
-                      {group.label}
-                    </p>
-                    <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-                      {group.description}
-                    </p>
-                  </div>
-                  <ChevronRight
-                    className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]"
-                    aria-hidden="true"
-                  />
-                </button>
-              ))}
-            </div>
-
-            <p className="mt-4 text-left text-[11px] text-[var(--color-text-muted)]">
-              L’accès s’effectue uniquement avec un compte universitaire existant.
+            <p className="mt-1 text-center text-xs text-[var(--color-text-secondary)]">
+              Accédez à votre espace avec votre compte universitaire.
             </p>
           </div>
-        ) : (
-          <div className="mt-5">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedEntry(null)
-                setError('')
-              }}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--color-primary)] hover:underline"
+
+          {alertMessage && (
+            <div
+              role="alert"
+              className="mt-4 rounded border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] px-3 py-2 text-left text-xs text-[var(--color-status-danger-text)]"
             >
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              Changer de profil
-            </button>
-
-            <div className="mt-3 text-left">
-              <h1 className="text-base font-semibold text-[var(--color-text-primary)]">
-                Connexion — {selectedEntry.label}
-              </h1>
-              <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-                {selectedEntry.description}
-              </p>
+              {alertMessage}
             </div>
+          )}
 
-            <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
-              {error && (
-                <div
-                  role="alert"
-                  className="rounded border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] px-3 py-2 text-xs text-[var(--color-status-danger-text)]"
-                >
-                  {error}
-                </div>
-              )}
-
-              <FormField
-                label={
-                  selectedEntry.authMode === 'matricule'
-                    ? 'Matricule'
-                    : 'Email universitaire'
-                }
-                htmlFor="login-identifier"
+          <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
+            <FormField
+              label="Email universitaire ou matricule"
+              htmlFor="login-identifier"
+              required
+            >
+              <TextInput
+                id="login-identifier"
+                type="text"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={identifier}
+                onChange={handleIdentifierChange}
+                placeholder="prenom.nom@univ-annaba.dz ou 202431048215"
                 required
-              >
-                <TextInput
-                  id="login-identifier"
-                  type={
-                    selectedEntry.authMode === 'matricule' ? 'text' : 'email'
-                  }
-                  autoComplete={
-                    selectedEntry.authMode === 'matricule'
-                      ? 'username'
-                      : 'email'
-                  }
-                  value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder={
-                    selectedEntry.authMode === 'matricule'
-                      ? 'Ex. : 202431048215'
-                      : 'prenom.nom@univ-annaba.dz'
-                  }
-                  required
-                />
-              </FormField>
+              />
+            </FormField>
 
-              <FormField label="Mot de passe" htmlFor="login-password" required>
-                <TextInput
-                  id="login-password"
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  required
-                />
-              </FormField>
+            <FormField label="Mot de passe" htmlFor="login-password" required>
+              <TextInput
+                id="login-password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={handlePasswordChange}
+                placeholder="••••••••"
+                required
+              />
+            </FormField>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-left">
-                {selectedEntry.id === 'administration' ? (
-                  <div className="flex flex-wrap gap-x-3 gap-y-1">
-                    <button
-                      type="button"
-                      onClick={() => handleFillDemo('chef_departement')}
-                      className="text-xs font-medium text-[var(--color-primary)] underline"
-                    >
-                      Compte démo (Chef – Sciences)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleFillDemo('chef_medecine')}
-                      className="text-xs font-medium text-[var(--color-primary)] underline"
-                    >
-                      Compte démo (Chef – Médecine)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleFillDemo('faculte')}
-                      className="text-xs font-medium text-[var(--color-primary)] underline"
-                    >
-                      Compte démo (Doyen – Sciences)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleFillDemo('doyen_medecine')}
-                      className="text-xs font-medium text-[var(--color-primary)] underline"
-                    >
-                      Compte démo (Doyen – Médecine)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleFillDemo('rectorat')}
-                      className="text-xs font-medium text-[var(--color-primary)] underline"
-                    >
-                      Compte démo (Rectorat)
-                    </button>
-                  </div>
-                ) : (
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={submitting}
+              className="w-full"
+            >
+              {submitting ? 'Connexion...' : 'Se connecter'}
+            </Button>
+          </form>
+
+          <details className="group mt-4 rounded border border-[var(--color-border)]">
+            <summary className="cursor-pointer rounded px-3 py-2 text-left text-xs font-medium text-[var(--color-text-primary)] marker:text-[var(--color-text-muted)] hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]">
+              Comptes de démonstration
+            </summary>
+            <div className="border-t border-[var(--color-border)] p-3">
+              <p className="text-left text-[11px] text-[var(--color-text-muted)]">
+                Un clic remplit les identifiants et ouvre le tableau de bord
+                correspondant.
+              </p>
+              <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                {DEMO_ACCOUNTS.map((account) => (
                   <button
+                    key={account.id}
                     type="button"
-                    onClick={() => handleFillDemo()}
-                    className="text-xs font-medium text-[var(--color-primary)] underline"
+                    onClick={() => handleDemoLogin(account.id)}
+                    disabled={submitting}
+                    className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 py-2 text-left text-xs font-medium text-[var(--color-text-primary)] transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-bg-hover)] disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
                   >
-                    Compte de démonstration
+                    {account.label}
                   </button>
-                )}
+                ))}
               </div>
+            </div>
+          </details>
 
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={submitting}
-                className="w-full"
-              >
-                {submitting ? 'Connexion...' : 'Se connecter'}
-              </Button>
-            </form>
-
-            <p className="mt-4 border-t border-[var(--color-border)] pt-3 text-left text-[11px] text-[var(--color-text-muted)]">
-              Le rôle attribué après connexion provient exclusivement de votre compte (table profiles).
-            </p>
-          </div>
-        )}
-      </div>
+          <p className="mt-4 border-t border-[var(--color-border)] pt-3 text-left text-[11px] text-[var(--color-text-muted)]">
+            Votre rôle est déterminé automatiquement à partir de votre profil
+            universitaire. Vous n’avez pas à le choisir.
+          </p>
+        </div>
+      </main>
     </div>
   )
 }

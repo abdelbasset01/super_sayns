@@ -26,6 +26,10 @@ export function AuthProvider({ children }) {
   const [authNotice, setAuthNotice] = useState('')
 
   const manualSignOutRef = useRef(false)
+  // Tracks whether a profile was actually loaded in this tab. Supabase also
+  // emits SIGNED_OUT while discarding a stale token on startup; that must not
+  // be reported as an expired session on the login page.
+  const authenticatedRef = useRef(false)
 
   const refreshUnread = useCallback(async (role) => {
     if (!role) {
@@ -38,6 +42,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     setSessionExpiredHandler((message) => {
+      authenticatedRef.current = false
       setUser(null)
       setUnreadCount(0)
       setAuthNotice(message || 'Session expirée, veuillez vous reconnecter')
@@ -58,11 +63,13 @@ export function AuthProvider({ children }) {
           try {
             const profile = await fetchUserProfile(session.user)
             if (active && profile) {
+              authenticatedRef.current = true
               setUser(profile)
               await refreshUnread(profile.role)
             }
           } catch (err) {
             if (active) {
+              authenticatedRef.current = false
               setUser(null)
               setAuthNotice(err.message)
             }
@@ -81,9 +88,13 @@ export function AuthProvider({ children }) {
       if (!active) return
 
       if (event === 'SIGNED_OUT' || !session?.user) {
+        const wasAuthenticated = authenticatedRef.current
+        authenticatedRef.current = false
         setUser(null)
         setUnreadCount(0)
-        if (!manualSignOutRef.current && event === 'SIGNED_OUT') {
+        // Only warn about an expired session if the user was signed in here.
+        // A stale token dropped during startup should not show this message.
+        if (!manualSignOutRef.current && event === 'SIGNED_OUT' && wasAuthenticated) {
           setAuthNotice('Session expirée, veuillez vous reconnecter')
         }
         manualSignOutRef.current = false
@@ -94,11 +105,13 @@ export function AuthProvider({ children }) {
         try {
           const profile = await fetchUserProfile(session.user)
           if (active && profile) {
+            authenticatedRef.current = true
             setUser(profile)
             await refreshUnread(profile.role)
           }
         } catch (err) {
           if (active) {
+            authenticatedRef.current = false
             setUser(null)
             setAuthNotice(err.message)
           }
@@ -115,6 +128,7 @@ export function AuthProvider({ children }) {
   const signIn = async (credentials) => {
     setAuthNotice('')
     const profile = await signInWithCredentials(credentials)
+    authenticatedRef.current = true
     setUser(profile)
     await refreshUnread(profile.role)
     return profile
@@ -122,6 +136,7 @@ export function AuthProvider({ children }) {
 
   const signOut = async () => {
     manualSignOutRef.current = true
+    authenticatedRef.current = false
     setAuthNotice('')
     await signOutSession()
     setUser(null)
