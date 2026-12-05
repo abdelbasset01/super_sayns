@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { BRAND_CONFIG } from '../lib/api'
+import ThemeToggle from '../components/ui/ThemeToggle'
 import {
   getRoleHomePath,
   getRoleNavItems,
@@ -270,6 +271,11 @@ export default function AppLayout() {
             >
               <Menu className="h-4 w-4" aria-hidden="true" />
             </button>
+            <ThemeToggle />
+            <span
+              aria-hidden="true"
+              className="h-7 w-px shrink-0 bg-[var(--color-border)]"
+            />
             <p className="truncate text-left text-sm font-semibold text-[var(--color-text-primary)] sm:text-base">
               {activeNav?.label || 'Page introuvable'}
             </p>

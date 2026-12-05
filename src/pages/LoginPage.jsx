@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import BrandLockup from '../components/auth/BrandLockup'
 import Button from '../components/ui/Button'
 import { FormField, TextInput } from '../components/ui/FormField'
+import ThemeToggle from '../components/ui/ThemeToggle'
 import { useAuth } from '../context/AuthContext'
 import { DEMO_ACCOUNTS, getDemoCredentials } from '../lib/api'
 import { getRoleHomePath } from '../lib/roleRoutes'
@@ -69,7 +70,8 @@ export default function LoginPage() {
   const alertMessage = error || authNotice
 
   return (
-    <div className="flex min-h-screen flex-col justify-center bg-[var(--color-bg-app)] px-3 py-8 sm:px-6">
+    <div className="relative flex min-h-screen flex-col justify-center bg-[var(--color-bg-app)] px-3 py-8 sm:px-6">
+      <ThemeToggle className="absolute top-3 left-3 sm:top-5 sm:left-5" />
       <main className="mx-auto w-full max-w-md">
         <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 sm:p-6">
           <BrandLockup />

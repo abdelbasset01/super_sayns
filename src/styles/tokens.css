@@ -99,3 +99,49 @@
   /* Mouvement */
   --motion-fast: 150ms ease-out;
 }
+
+:root[data-theme='dark'] {
+  --color-primary: #52A875;
+  --color-primary-dark: #78C796;
+  --color-primary-soft: #173725;
+  --color-accent: #E85A50;
+
+  --color-primary-border: color-mix(in srgb, var(--color-primary) 38%, #151915);
+
+  --color-bg-app: #101410;
+  --color-bg-surface: #171C18;
+  --color-bg-subtle: #1D231F;
+  --color-bg-hover: #252C27;
+
+  --color-text-primary: #EDF3EF;
+  --color-text-secondary: #BBC7BE;
+  --color-text-muted: #9DAAA1;
+  --color-border: #303933;
+  --color-border-strong: #46534B;
+
+  --color-sidebar-bg: #183C28;
+  --color-sidebar-surface: #225238;
+  --color-sidebar-border: #35644A;
+  --color-sidebar-text: #EAF3ED;
+  --color-sidebar-muted: #BED0C4;
+
+  --color-status-success-text: #A7DDBB;
+  --color-status-success-bg: #173723;
+  --color-status-success-border: #315A40;
+
+  --color-status-warning-text: #E6C28A;
+  --color-status-warning-bg: #332817;
+  --color-status-warning-border: #66512E;
+
+  --color-status-danger-text: #F0AAA5;
+  --color-status-danger-bg: #3B2020;
+  --color-status-danger-border: #70413E;
+
+  --color-status-info-text: #A8C4E8;
+  --color-status-info-bg: #1C2B40;
+  --color-status-info-border: #3A5373;
+
+  --color-status-neutral-text: #C3CBC5;
+  --color-status-neutral-bg: #252A26;
+  --color-status-neutral-border: #454D47;
+}
