@@ -28,9 +28,9 @@ import {
   getAtsBreakdownDetail,
   getAtsBreakdowns,
   getMaintenanceCategories,
-  ROLE_LABELS,
   supabase,
 } from '../lib/api'
+import { ROLE_LABELS } from '../lib/roleRoutes'
 import {
   CATEGORY_META,
   URGENCY_RESPONSE_LABEL,

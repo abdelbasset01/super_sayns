@@ -1,6 +1,6 @@
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
-import NotFoundPage from '../../pages/NotFoundPage'
+import { getRoleHomePath, isPathAllowed } from '../../lib/roleRoutes'
 
 export function RequireAuth({ children }) {
   const { user, initializing } = useAuth()
@@ -32,21 +32,23 @@ export function GuestOnly({ children }) {
   }
 
   if (user) {
-    return <Navigate to="/" replace />
+    return <Navigate to={getRoleHomePath(user.role)} replace />
   }
 
   return children
 }
 
-export function RoleRoute({ allowedRoles, children }) {
+// Route-level permission check. A forbidden URL (typed manually or reached
+// after a role change) is redirected to the role's own landing page.
+export function RequireRole({ path, children }) {
   const { user } = useAuth()
 
   if (!user) {
     return <Navigate to="/connexion" replace />
   }
 
-  if (!allowedRoles.includes(user.role)) {
-    return <NotFoundPage />
+  if (!isPathAllowed(user.role, path)) {
+    return <Navigate to={getRoleHomePath(user.role)} replace />
   }
 
   return children

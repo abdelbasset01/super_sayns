@@ -7,7 +7,8 @@ import PageHeader from '../components/ui/PageHeader'
 import PriorityBadge from '../components/ui/PriorityBadge'
 import SearchFilterBar from '../components/ui/SearchFilterBar'
 import StatusBadge from '../components/ui/StatusBadge'
-import { getArbitrages, resolveArbitration, ROLE_LABELS } from '../lib/api'
+import { getArbitrages, resolveArbitration } from '../lib/api'
+import { ROLE_LABELS } from '../lib/roleRoutes'
 
 function formatSlot(startIso, endIso) {
   if (!startIso || !endIso) return '—'

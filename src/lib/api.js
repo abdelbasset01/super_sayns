@@ -9,15 +9,6 @@ export const BRAND_CONFIG = {
   subtitle: 'Gestion des salles',
 }
 
-export const ROLE_LABELS = {
-  etudiant: 'Étudiant',
-  enseignant: 'Enseignant',
-  ats: 'Personnel ATS',
-  chef_departement: 'Chef de département',
-  faculte: 'Doyen de la faculté',
-  rectorat: 'Rectorat',
-}
-
 export const ENTRY_GROUPS = [
   {
     id: 'etudiant',
@@ -45,65 +36,13 @@ export const ENTRY_GROUPS = [
   },
 ]
 
-export const ROLE_NAVIGATION = {
-  etudiant: [
-    { path: '/', label: 'Tableau de bord', icon: 'LayoutDashboard' },
-    { path: '/rechercher-salle', label: 'Rechercher une salle', icon: 'Search' },
-    { path: '/mes-reservations', label: 'Mes réservations', icon: 'BookmarkCheck' },
-    { path: '/signaler-panne', label: 'Signaler une panne', icon: 'AlertTriangle' },
-    { path: '/notifications', label: 'Notifications', icon: 'Bell' },
-  ],
-  enseignant: [
-    { path: '/', label: 'Tableau de bord', icon: 'LayoutDashboard' },
-    { path: '/rechercher-salle', label: 'Rechercher une salle', icon: 'Search' },
-    { path: '/calendrier', label: 'Calendrier', icon: 'CalendarDays' },
-    { path: '/mes-reservations', label: 'Mes réservations', icon: 'BookmarkCheck' },
-    { path: '/signaler-panne', label: 'Signaler une panne', icon: 'AlertTriangle' },
-    { path: '/notifications', label: 'Notifications', icon: 'Bell' },
-  ],
-  chef_departement: [
-    { path: '/', label: 'Tableau de bord', icon: 'LayoutDashboard' },
-    { path: '/affectation-cours', label: 'Affectation des cours', icon: 'BookOpenCheck' },
-    { path: '/salles-departement', label: 'Salles du département', icon: 'Building2' },
-    { path: '/demandes-a-valider', label: 'Demandes à valider', icon: 'FileCheck2' },
-    { path: '/arbitrages', label: 'Arbitrages', icon: 'Scale' },
-    { path: '/calendrier', label: 'Calendrier', icon: 'CalendarDays' },
-    { path: '/maintenance', label: 'Pannes & Maintenance', icon: 'Wrench' },
-    { path: '/signaler-panne', label: 'Signaler une panne', icon: 'AlertTriangle' },
-    { path: '/api-integrations', label: 'API R2 / R6', icon: 'Plug' },
-    { path: '/notifications', label: 'Notifications', icon: 'Bell' },
-  ],
-  ats: [
-    { path: '/', label: 'Tableau de bord', icon: 'LayoutDashboard' },
-    { path: '/demandes-a-valider', label: 'Demandes à valider', icon: 'FileCheck2' },
-    { path: '/arbitrages', label: 'Arbitrages', icon: 'Scale' },
-    { path: '/salles', label: 'Salles', icon: 'Building2' },
-    { path: '/calendrier', label: 'Calendrier', icon: 'CalendarDays' },
-    { path: '/maintenance', label: 'Pannes & Maintenance', icon: 'Wrench' },
-    { path: '/api-integrations', label: 'API R2 / R6', icon: 'Plug' },
-    { path: '/notifications', label: 'Notifications', icon: 'Bell' },
-  ],
-  faculte: [
-    { path: '/', label: 'Tableau de bord', icon: 'LayoutDashboard' },
-    { path: '/repartition-salles', label: 'Répartition des salles', icon: 'Building2' },
-    { path: '/arbitrages', label: 'Arbitrages', icon: 'Scale' },
-    { path: '/salles', label: 'Salles', icon: 'Building2' },
-    { path: '/calendrier', label: 'Calendrier', icon: 'CalendarDays' },
-    { path: '/api-integrations', label: 'API R2 / R6', icon: 'Plug' },
-    { path: '/notifications', label: 'Notifications', icon: 'Bell' },
-  ],
-  rectorat: [
-    { path: '/', label: 'Vue globale', icon: 'LayoutDashboard' },
-    { path: '/salles', label: 'Salles', icon: 'Building2' },
-    { path: '/arbitrages', label: 'Arbitrages', icon: 'Scale' },
-    { path: '/calendrier', label: 'Calendrier', icon: 'CalendarDays' },
-    { path: '/regles-priorite', label: 'Règles de priorité', icon: 'SlidersHorizontal' },
-    { path: '/maintenance', label: 'Pannes & Maintenance', icon: 'Wrench' },
-    { path: '/signaler-panne', label: 'Signaler une panne', icon: 'AlertTriangle' },
-    { path: '/api-integrations', label: 'API R2 / R6', icon: 'Plug' },
-    { path: '/notifications', label: 'Notifications', icon: 'Bell' },
-  ],
-}
+// Role → page assignment lives in src/lib/roleRoutes.js (single source of
+// truth for the sidebar, the router and the post-login redirect).
+export {
+  getRoleHomePath,
+  ROLE_LABELS,
+  ROLE_NAVIGATION,
+} from './roleRoutes'
 
 export const ROOM_TYPE_OPTIONS = [
   { value: 'amphi', label: 'Amphithéâtre' },
@@ -500,8 +439,22 @@ export async function roomAvailability(
   }))
 }
 
-export async function getRoomUpcomingBookings(roomId) {
+export async function getRoomUpcomingBookings(roomId, role = null) {
   await requireSession()
+
+  if (role === 'etudiant') {
+    const { data, error } = await supabase.rpc('get_room_busy_slots', {
+      p_room_id: Number(roomId),
+    })
+    if (error) return []
+    return (data || []).map((row) => ({
+      id: row.id,
+      start_at: row.start_at,
+      end_at: row.end_at,
+      status: row.status,
+      usage: row.usage,
+    }))
+  }
 
   const { data, error } = await supabase
     .from('bookings')
@@ -516,9 +469,57 @@ export async function getRoomUpcomingBookings(roomId) {
   return data || []
 }
 
-export async function getSlotOccupyingBookings(roomId, startIso, endIso) {
+export async function getRoomMaintenanceHistory(roomId) {
+  if (!roomId) return { tickets: [], count: 0, total_final_cost: null }
+  await requireSession()
+
+  const { data, error } = await supabase.rpc('get_room_maintenance_history', {
+    p_room_id: Number(roomId),
+  })
+  if (error || !data) {
+    return { tickets: [], count: 0, total_final_cost: null }
+  }
+
+  return {
+    tickets: Array.isArray(data.tickets) ? data.tickets : [],
+    count: data.count || 0,
+    total_final_cost: data.total_final_cost ?? null,
+  }
+}
+
+export async function getSlotOccupyingBookings(
+  roomId,
+  startIso,
+  endIso,
+  role = null,
+) {
   if (!roomId || !startIso || !endIso) return []
   await requireSession()
+
+  if (role === 'etudiant') {
+    const { data, error } = await supabase.rpc('get_room_busy_slots', {
+      p_room_id: Number(roomId),
+    })
+    if (error) return []
+    const startMs = new Date(startIso).getTime()
+    const endMs = new Date(endIso).getTime()
+    return (data || [])
+      .filter((row) => {
+        if (row.status !== 'en_attente' && row.status !== 'confirmee') {
+          return false
+        }
+        const bStart = new Date(row.start_at).getTime()
+        const bEnd = new Date(row.end_at).getTime()
+        return bStart < endMs && bEnd > startMs
+      })
+      .map((row) => ({
+        id: row.id,
+        usage: row.usage,
+        status: row.status,
+        start_at: row.start_at,
+        end_at: row.end_at,
+      }))
+  }
 
   const { data, error } = await supabase
     .from('bookings')
@@ -570,7 +571,7 @@ export async function getMyBookings(user) {
   const { data, error } = await supabase
     .from('bookings')
     .select(
-      'id, room_id, start_at, end_at, purpose, usage, headcount, status, decision_reason, created_at, rooms(code, level, buildings(name))',
+      'id, room_id, start_at, end_at, purpose, usage, headcount, status, flagged, flag_reason, decision_reason, created_at, rooms(code, level, buildings(name))',
     )
     .eq('requester_id', session.user.id)
     .order('created_at', { ascending: false })
@@ -582,11 +583,24 @@ export async function getMyBookings(user) {
 
   return (data || []).map((b) => ({
     ...b,
+    flagged: Boolean(b.flagged),
+    flag_reason: b.flag_reason || '',
     room_code: b.rooms?.code || `#${b.room_id}`,
     room_label: b.rooms
-      ? `${b.rooms.code}, ${b.rooms.buildings?.name || ''}, Niveau ${b.rooms.level}`
+      ? `${b.rooms.code}, ${b.rooms.buildings?.name || ''}, ${b.rooms.level === 0 ? 'RDC' : `Niveau ${b.rooms.level}`}`
       : `#${b.room_id}`,
   }))
+}
+
+export async function getBookingAlternatives(bookingId) {
+  await requireSession()
+  const { data, error } = await supabase.rpc('get_booking_alternatives', {
+    p_booking_id: Number(bookingId),
+  })
+  if (error) {
+    throw new Error(`Impossible de charger les alternatives : ${error.message}`)
+  }
+  return Array.isArray(data) ? data : []
 }
 
 export async function cancelBooking(bookingId, reason = 'Annulée par le demandeur') {
@@ -833,68 +847,48 @@ export async function reportBreakdown(
 
 export async function getMyBreakdownReports(user) {
   if (!user) return []
-  const session = await requireSession()
+  await requireSession()
 
-  const { data, error } = await supabase
-    .from('tickets')
-    .select(
-      'id, number, room_id, category_id, assigned_fixer_id, description, urgency, priority_rank, due_at, safety_hazard, provider, quote, final_cost, planned_start, planned_end, photo_paths, status, progress, created_at, rooms(code, level, buildings(name)), maintenance_categories(name_fr), fixers(full_name), ticket_events(id, status, progress, note, created_at)',
-    )
-    .eq('reporter_id', session.user.id)
-    .order('created_at', { ascending: false })
-
+  const { data, error } = await supabase.rpc('get_my_breakdowns')
   if (error) {
     throw new Error(`Impossible de charger vos signalements : ${error.message}`)
   }
 
-  const statusLabels = {
-    signale: 'Signalé',
-    planifie: 'Planifié',
-    en_cours: 'En cours',
-    resolu: 'Résolu',
-    clos: 'Clôturé',
-  }
+  const hideCosts = user.role === 'etudiant' || user.role === 'enseignant'
 
-  const urgencyLabels = {
-    faible: 'Faible',
-    normale: 'Normale',
-    haute: 'Haute',
-    critique: 'Critique',
-  }
-
-  return (data || []).map((t) => ({
-    id: t.id,
-    ticket_number: t.number,
-    room: t.room_id,
-    room_code: t.rooms?.code || `#${t.room_id}`,
-    room_label: t.rooms
-      ? `${t.rooms.code}, ${t.rooms.buildings?.name || ''}, ${t.rooms.level === 0 ? 'RDC' : `Niveau ${t.rooms.level}`}`
-      : `#${t.room_id}`,
-    category_id: t.category_id,
-    category_name_fr: t.maintenance_categories?.name_fr || null,
-    assigned_fixer_name: t.fixers?.full_name || null,
-    provider: t.provider || null,
-    quote: t.quote ?? null,
-    final_cost: t.final_cost ?? null,
-    planned_start: t.planned_start || null,
-    planned_end: t.planned_end || null,
-    description: t.description,
-    urgency: urgencyLabels[t.urgency] || t.urgency,
-    urgency_code: t.urgency,
-    priority_rank: t.priority_rank,
-    due_at: t.due_at,
-    safety_hazard: Boolean(t.safety_hazard),
-    status: statusLabels[t.status] || t.status,
-    progress: t.progress,
-    created_at: new Date(t.created_at).toLocaleString('fr-FR'),
+  return (Array.isArray(data) ? data : []).map((t) => ({
+    ...t,
+    provider: hideCosts ? null : t.provider || null,
+    quote: hideCosts ? null : t.quote ?? null,
+    final_cost: hideCosts ? null : t.final_cost ?? null,
+    assigned_fixer_name:
+      user.role === 'etudiant' ? null : t.assigned_fixer_name || null,
     photo_paths: t.photo_paths || [],
-    ticket_events: (t.ticket_events || []).map((ev) => ({
-      id: ev.id,
-      status: statusLabels[ev.status] || ev.status,
-      timestamp: new Date(ev.created_at).toLocaleString('fr-FR'),
-      note: ev.note,
-    })),
+    ticket_events: t.ticket_events || [],
   }))
+}
+
+export async function getTicketAcceptance(ticketId) {
+  if (!ticketId) return null
+  await requireSession()
+
+  const { data, error } = await supabase.rpc('get_ticket_acceptance', {
+    p_ticket: Number(ticketId),
+  })
+  if (error || !data) return null
+  return data
+}
+
+export async function acceptIntervention(ticketId) {
+  await requireSession()
+
+  const { data, error } = await supabase.rpc('accept_intervention', {
+    p_ticket: Number(ticketId),
+  })
+  if (error) {
+    throw new Error(`Impossible d’enregistrer la réception : ${error.message}`)
+  }
+  return data
 }
 
 export async function getAtsBreakdowns({
@@ -1316,6 +1310,54 @@ export async function getDoyenDashboard() {
   }
 
   return data
+}
+
+export async function getStudentDashboard() {
+  await requireSession()
+  const { data, error } = await supabase.rpc('get_student_dashboard')
+  if (error) {
+    throw new Error(`Impossible de charger votre tableau de bord : ${error.message}`)
+  }
+  return data
+}
+
+export async function getTeacherDashboard() {
+  await requireSession()
+  const { data, error } = await supabase.rpc('get_teacher_dashboard')
+  if (error) {
+    throw new Error(`Impossible de charger votre tableau de bord : ${error.message}`)
+  }
+  return data
+}
+
+export async function getDepartmentDashboard() {
+  await requireSession()
+  const { data, error } = await supabase.rpc('get_department_dashboard')
+  if (error) {
+    throw new Error(`Impossible de charger le tableau de bord du département : ${error.message}`)
+  }
+  return data
+}
+
+export async function getRectoratDashboard() {
+  await requireSession()
+  const { data, error } = await supabase.rpc('get_rectorat_dashboard')
+  if (error) {
+    throw new Error(`Impossible de charger le tableau de bord du rectorat : ${error.message}`)
+  }
+  return data
+}
+
+export async function listPriorityRules() {
+  await requireSession()
+  const { data, error } = await supabase
+    .from('priority_rules')
+    .select('usage, rank')
+    .order('rank', { ascending: true })
+  if (error) {
+    throw new Error(`Impossible de charger les règles de priorité : ${error.message}`)
+  }
+  return data || []
 }
 
 export const ACADEMIC_YEARS = ['L1', 'L2', 'L3', 'M1', 'M2']

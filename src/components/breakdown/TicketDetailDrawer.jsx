@@ -4,6 +4,8 @@ import Button from '../ui/Button'
 import StatusBadge from '../ui/StatusBadge'
 import { useAuth } from '../../context/AuthContext'
 import {
+  acceptIntervention,
+  getTicketAcceptance,
   overrideTicketUrgency,
   planIntervention,
   updateTicketProgress,
@@ -12,7 +14,6 @@ import {
   URGENCY_LABELS,
   dueState,
   formatDueAt,
-  isClosedTicketStatus,
   normalizeUrgencyCode,
   urgencyLabel as toUrgencyLabel,
   urgencyTone,
@@ -59,6 +60,7 @@ function toDatetimeLocalValue(iso, fallbackHoursFromNow = 0) {
 
 function InterventionScheduleForm({ ticket, ticketId, onPlanned }) {
   const existingProvider = ticket.provider || ''
+  const hasExistingPlan = Boolean(ticket.planned_start || ticket.planned_end)
   const isInternalDefault =
     !existingProvider ||
     existingProvider.toLowerCase().includes('interne')
@@ -106,10 +108,11 @@ function InterventionScheduleForm({ ticket, ticketId, onPlanned }) {
       const impactedCount = Array.isArray(data?.impacted)
         ? data.impacted.length
         : 0
+      const action = hasExistingPlan ? 'Planification mise à jour' : 'Intervention planifiée'
       setFeedback(
         impactedCount > 0
-          ? `Intervention planifiée. Le déclarant a été notifié (${impactedCount} réservation${impactedCount > 1 ? 's' : ''} impactée${impactedCount > 1 ? 's' : ''}).`
-          : 'Intervention planifiée. Le ticket est passé en statut « Planifié » et le déclarant a été notifié.',
+          ? `${action}. Le déclarant a été notifié (${impactedCount} réservation${impactedCount > 1 ? 's' : ''} impactée${impactedCount > 1 ? 's' : ''}).`
+          : `${action}. Le ticket est passé en statut « Planifié » et le déclarant a été notifié.`,
       )
       onPlanned?.(ticketId, data)
     } catch (err) {
@@ -123,10 +126,12 @@ function InterventionScheduleForm({ ticket, ticketId, onPlanned }) {
     <section className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-xs">
       <h3 className="flex items-center gap-1.5 font-semibold text-[var(--color-text-primary)]">
         <CalendarClock className="h-3.5 w-3.5 text-[var(--color-primary)]" aria-hidden="true" />
-        Planifier l’intervention
+        {hasExistingPlan ? 'Modifier la planification' : 'Planifier l’intervention'}
       </h3>
       <p className="mt-0.5 text-[11px] text-[var(--color-text-secondary)]">
-        Définissez le créneau, le prestataire (interne ou externe) et le devis éventuel. Le déclarant sera notifié automatiquement.
+        {hasExistingPlan
+          ? 'Modifiez le créneau, le prestataire ou le devis. Les réservations qui ne sont plus impactées seront automatiquement débloquées.'
+          : 'Définissez le créneau, le prestataire (interne ou externe) et le devis éventuel. Le déclarant sera notifié automatiquement.'}
       </p>
 
       <form onSubmit={handleSubmit} className="mt-2.5 space-y-2.5">
@@ -237,7 +242,11 @@ function InterventionScheduleForm({ ticket, ticketId, onPlanned }) {
             size="sm"
             disabled={saving}
           >
-            {saving ? 'Planification...' : 'Planifier l’intervention'}
+            {saving
+              ? 'Planification...'
+              : hasExistingPlan
+                ? 'Enregistrer la planification'
+                : 'Planifier l’intervention'}
           </Button>
         </div>
       </form>
@@ -245,7 +254,13 @@ function InterventionScheduleForm({ ticket, ticketId, onPlanned }) {
   )
 }
 
-function TicketProgressForm({ ticket, ticketId, effectiveStatus, onUpdated }) {
+function TicketProgressForm({
+  ticket,
+  ticketId,
+  effectiveStatus,
+  onUpdated,
+  acceptedAt,
+}) {
   const [finalCost, setFinalCost] = useState(
     ticket.final_cost != null ? String(ticket.final_cost) : '',
   )
@@ -255,6 +270,7 @@ function TicketProgressForm({ ticket, ticketId, effectiveStatus, onUpdated }) {
   const [feedback, setFeedback] = useState('')
 
   const isAlreadyResolved = ['resolu', 'Résolu'].includes(effectiveStatus)
+  const needsAcceptance = isAlreadyResolved && !acceptedAt
 
   const handleResolve = async (event) => {
     event.preventDefault()
@@ -295,6 +311,17 @@ function TicketProgressForm({ ticket, ticketId, effectiveStatus, onUpdated }) {
       <p className="mt-0.5 text-[11px] text-[var(--color-text-secondary)]">
         Cliquez ci-dessous lorsque la réparation est terminée à 100 %.
       </p>
+
+      {needsAcceptance && (
+        <p className="mt-1.5 rounded border border-[var(--color-status-warning-border)] bg-[var(--color-status-warning-bg)] px-2 py-1.5 text-[11px] font-medium text-[var(--color-status-warning-text)]">
+          La réception des travaux par le déclarant est requise avant la clôture définitive.
+        </p>
+      )}
+      {isAlreadyResolved && acceptedAt && (
+        <p className="mt-1.5 text-[11px] font-medium text-[var(--color-status-success-text)]">
+          Travaux réceptionnés le {formatDateLabel(acceptedAt)}.
+        </p>
+      )}
 
       <form onSubmit={handleResolve} className="mt-2.5 space-y-2.5">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -353,14 +380,16 @@ function TicketProgressForm({ ticket, ticketId, effectiveStatus, onUpdated }) {
             type="submit"
             variant="primary"
             size="sm"
-            disabled={saving}
+            disabled={saving || needsAcceptance}
           >
             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
             {saving
               ? 'Enregistrement...'
-              : isAlreadyResolved
-                ? 'Clôturer le ticket'
-                : 'Marquer comme résolu (100 %)'}
+              : needsAcceptance
+                ? 'En attente de réception'
+                : isAlreadyResolved
+                  ? 'Clôturer le ticket'
+                  : 'Marquer comme résolu (100 %)'}
           </Button>
         </div>
       </form>
@@ -380,11 +409,15 @@ export default function TicketDetailDrawer({
   const [appliedOverride, setAppliedOverride] = useState(null)
   const [appliedPlan, setAppliedPlan] = useState(null)
   const [planNotice, setPlanNotice] = useState('')
+  const [impactedBookings, setImpactedBookings] = useState([])
   const [appliedProgress, setAppliedProgress] = useState(null)
   const [overrideCode, setOverrideCode] = useState('')
   const [overrideReason, setOverrideReason] = useState('')
   const [overriding, setOverriding] = useState(false)
   const [overrideError, setOverrideError] = useState('')
+  const [appliedAcceptance, setAppliedAcceptance] = useState(null)
+  const [accepting, setAccepting] = useState(false)
+  const [acceptError, setAcceptError] = useState('')
 
   useEffect(() => {
     if (!ticket) return undefined
@@ -399,10 +432,28 @@ export default function TicketDetailDrawer({
     setAppliedOverride(null)
     setAppliedPlan(null)
     setPlanNotice('')
+    setImpactedBookings([])
     setAppliedProgress(null)
     setOverrideCode('')
     setOverrideReason('')
     setOverrideError('')
+    setAppliedAcceptance(null)
+    setAcceptError('')
+    setAccepting(false)
+
+    const currentTicketId = ticket?.id || ticket?.ticket_id
+    if (!currentTicketId) return undefined
+
+    let active = true
+    getTicketAcceptance(currentTicketId)
+      .then((data) => {
+        if (active) setAppliedAcceptance(data)
+      })
+      .catch(() => {})
+
+    return () => {
+      active = false
+    }
   }, [ticket?.id, ticket?.ticket_id])
 
   if (!ticket) return null
@@ -422,20 +473,36 @@ export default function TicketDetailDrawer({
     effectiveStatus,
   )
   const priorityRank = appliedOverride?.priority_rank ?? ticket.priority_rank
-  const effectiveProvider = appliedPlan?.provider ?? ticket.provider
-  const effectiveQuote = appliedPlan?.quote ?? ticket.quote
-  const effectiveFinalCost = appliedProgress?.final_cost ?? ticket.final_cost
+  const isStudent = user?.role === 'etudiant'
+  const hideCosts = isStudent || user?.role === 'enseignant'
+  const effectiveProvider = hideCosts
+    ? null
+    : appliedPlan?.provider ?? ticket.provider
+  const effectiveQuote = hideCosts ? null : appliedPlan?.quote ?? ticket.quote
+  const effectiveFinalCost = hideCosts
+    ? null
+    : appliedProgress?.final_cost ?? ticket.final_cost
   const effectivePlannedStart = appliedPlan?.planned_start ?? ticket.planned_start
   const effectivePlannedEnd = appliedPlan?.planned_end ?? ticket.planned_end
   const canOverride = ['chef_departement', 'rectorat'].includes(user?.role)
+  const normalizedStatus = String(effectiveStatus || '').trim().toLowerCase()
+  const isResolved = ['resolu', 'résolu'].includes(normalizedStatus)
+  const acceptedAt =
+    appliedProgress?.accepted_at ??
+    appliedAcceptance?.accepted_at ??
+    ticket.accepted_at ??
+    null
+  const isReporter = Boolean(
+    user?.id &&
+      ticket.reporter_id &&
+      String(ticket.reporter_id) === String(user.id),
+  )
   const canSchedule =
     user?.role === 'ats' &&
-    !effectivePlannedStart &&
-    !isClosedTicketStatus(effectiveStatus)
+    ['signale', 'signalé', 'planifie', 'planifié'].includes(normalizedStatus)
   const canUpdateProgress =
     user?.role === 'ats' &&
-    effectiveStatus !== 'clos' &&
-    effectiveStatus !== 'Clôturé'
+    !['clos', 'clôturé'].includes(normalizedStatus)
 
   const handleOverride = async () => {
     const code =
@@ -461,6 +528,20 @@ export default function TicketDetailDrawer({
       setOverriding(false)
     }
   }
+  const handleAcceptWorks = async (event) => {
+    event.preventDefault()
+    setAcceptError('')
+    setAccepting(true)
+    try {
+      const data = await acceptIntervention(ticketId)
+      setAppliedAcceptance(data)
+    } catch (err) {
+      setAcceptError(err.message || 'Impossible d’enregistrer la réception.')
+    } finally {
+      setAccepting(false)
+    }
+  }
+
   const roomLabel =
     ticket.room_label ||
     [
@@ -645,14 +726,16 @@ export default function TicketDetailDrawer({
                     </dd>
                   </div>
                 )}
-                <div>
-                  <dt className="text-[11px] text-[var(--color-text-muted)]">
-                    Intervenant assigné
-                  </dt>
-                  <dd className="mt-0.5 font-medium text-[var(--color-text-primary)]">
-                    {ticket.assigned_fixer_name || 'Non assigné'}
-                  </dd>
-                </div>
+                {!isStudent && (
+                  <div>
+                    <dt className="text-[11px] text-[var(--color-text-muted)]">
+                      Intervenant assigné
+                    </dt>
+                    <dd className="mt-0.5 font-medium text-[var(--color-text-primary)]">
+                      {ticket.assigned_fixer_name || 'Non assigné'}
+                    </dd>
+                  </div>
+                )}
                 {ticket.reporter_name && (
                   <div>
                     <dt className="text-[11px] text-[var(--color-text-muted)]">
@@ -710,12 +793,28 @@ export default function TicketDetailDrawer({
             )}
 
             {planNotice && (
-              <p
+              <div
                 role="status"
-                className="rounded border border-[var(--color-status-success-border)] bg-[var(--color-status-success-bg)] px-3 py-2 text-xs font-medium text-[var(--color-status-success-text)]"
+                className="space-y-1.5 rounded border border-[var(--color-status-success-border)] bg-[var(--color-status-success-bg)] px-3 py-2 text-xs text-[var(--color-status-success-text)]"
               >
-                {planNotice}
-              </p>
+                <p className="font-medium">{planNotice}</p>
+                {impactedBookings.length > 0 && (
+                  <ul className="space-y-1 border-t border-[var(--color-status-success-border)]/60 pt-1.5 text-[11px]">
+                    {impactedBookings.map((imp) => (
+                      <li key={imp.booking_id}>
+                        <span className="font-semibold">
+                          Réservation #{imp.booking_id}
+                        </span>
+                        {imp.requester_name ? ` (${imp.requester_name})` : ''}
+                        {Array.isArray(imp.alternatives) &&
+                        imp.alternatives.length > 0
+                          ? ` — Alternatives proposées : ${imp.alternatives.map((a) => a.code).join(', ')}`
+                          : ' — Aucune alternative automatique disponible'}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             )}
 
             {canSchedule && (
@@ -730,13 +829,14 @@ export default function TicketDetailDrawer({
                 }}
                 ticketId={ticketId}
                 onPlanned={(id, data) => {
-                  const impactedCount = Array.isArray(data?.impacted)
-                    ? data.impacted.length
-                    : 0
+                  const impacted = Array.isArray(data?.impacted)
+                    ? data.impacted
+                    : []
                   setAppliedPlan(data)
+                  setImpactedBookings(impacted)
                   setPlanNotice(
-                    impactedCount > 0
-                      ? `Intervention planifiée. Le déclarant a été notifié (${impactedCount} réservation${impactedCount > 1 ? 's' : ''} impactée${impactedCount > 1 ? 's' : ''}).`
+                    impacted.length > 0
+                      ? `Intervention planifiée. Salle mise en maintenance et ${impacted.length} réservation${impacted.length > 1 ? 's' : ''} impactée${impacted.length > 1 ? 's' : ''} signalée${impacted.length > 1 ? 's' : ''}.`
                       : 'Intervention planifiée. Le ticket est passé en statut « Planifié » et le déclarant a été notifié.',
                   )
                   onInterventionPlanned?.(id, data)
@@ -755,11 +855,65 @@ export default function TicketDetailDrawer({
                 }}
                 ticketId={ticketId}
                 effectiveStatus={effectiveStatus}
+                acceptedAt={acceptedAt}
                 onUpdated={(id, data) => {
                   setAppliedProgress(data)
                   onProgressUpdated?.(id, data)
                 }}
               />
+            )}
+
+            {(acceptedAt || (isReporter && isResolved)) && (
+              <section className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-xs">
+                <h3 className="flex items-center gap-1.5 font-semibold text-[var(--color-text-primary)]">
+                  <CheckCircle2
+                    className="h-3.5 w-3.5 text-[var(--color-primary)]"
+                    aria-hidden="true"
+                  />
+                  Réception des travaux
+                </h3>
+
+                {acceptedAt ? (
+                  <p className="mt-1.5 text-[11px] font-medium text-[var(--color-status-success-text)]">
+                    Travaux réceptionnés le {formatDateLabel(acceptedAt)}.
+                  </p>
+                ) : isReporter && isResolved ? (
+                  <form onSubmit={handleAcceptWorks} className="mt-2.5 space-y-2">
+                    <p className="text-[11px] text-[var(--color-text-secondary)]">
+                      Confirmez que la réparation est conforme avant la clôture
+                      définitive du ticket.
+                    </p>
+                    {acceptError && (
+                      <p
+                        role="alert"
+                        className="text-[11px] font-medium text-[var(--color-status-danger-text)]"
+                      >
+                        {acceptError}
+                      </p>
+                    )}
+                    <div className="flex justify-end">
+                      <Button
+                        type="submit"
+                        variant="primary"
+                        size="sm"
+                        disabled={accepting}
+                      >
+                        <CheckCircle2
+                          className="h-3.5 w-3.5"
+                          aria-hidden="true"
+                        />
+                        {accepting
+                          ? 'Enregistrement...'
+                          : 'Réceptionner les travaux'}
+                      </Button>
+                    </div>
+                  </form>
+                ) : (
+                  <p className="mt-1.5 text-[11px] text-[var(--color-text-secondary)]">
+                    En attente de la réception par le déclarant.
+                  </p>
+                )}
+              </section>
             )}
 
             {/* Description */}

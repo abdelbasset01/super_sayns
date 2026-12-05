@@ -69,13 +69,13 @@ export default function BookingModal({
     let active = true
     const startIso = `${date}T${startTime}:00`
     const endIso = `${date}T${endTime}:00`
-    getSlotOccupyingBookings(room.room_id, startIso, endIso).then((rows) => {
+    getSlotOccupyingBookings(room.room_id, startIso, endIso, role).then((rows) => {
       if (active) setOccupyingBookings(rows)
     })
     return () => {
       active = false
     }
-  }, [room, date, startTime, endTime])
+  }, [room, date, startTime, endTime, role])
 
   if (!room) return null
 
@@ -345,49 +345,51 @@ export default function BookingModal({
               className="rounded border border-[var(--color-status-warning-border)] bg-[var(--color-status-warning-bg)] px-3 py-2.5 text-[var(--color-status-warning-text)]"
             >
               <div className="flex flex-wrap items-center gap-2">
-                {primaryOccupant && (
+                {!isStudent && primaryOccupant && (
                   <PriorityBadge usage={primaryOccupant.usage} />
                 )}
                 <p className="font-medium">
-                  {primaryOccupantPriority
-                    ? `Ce créneau est déjà réservé (priorité ${primaryOccupantPriority.rank} – ${primaryOccupantPriority.label.toLowerCase()}). Une demande de priorité supérieure sera soumise à arbitrage.`
-                    : 'Ce créneau est déjà réservé. Une demande de priorité supérieure sera soumise à arbitrage.'}
+                  {isStudent
+                    ? 'Ce créneau est déjà occupé : la soumission proposera des alternatives compatibles.'
+                    : primaryOccupantPriority
+                      ? `Ce créneau est déjà réservé (priorité ${primaryOccupantPriority.rank} – ${primaryOccupantPriority.label.toLowerCase()}). Une demande de priorité supérieure sera soumise à arbitrage.`
+                      : 'Ce créneau est déjà réservé. Une demande de priorité supérieure sera soumise à arbitrage.'}
                 </p>
               </div>
             </div>
           )}
 
-          <FormField
-            label="Type d’usage et priorité"
-            htmlFor="bk-usage"
-            required
-          >
-            <SelectInput
-              id="bk-usage"
-              value={usage}
-              disabled={isStudent}
-              onChange={(e) => setUsage(e.target.value)}
-              className={
-                isStudent
-                  ? 'bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]'
-                  : ''
-              }
-            >
-              {allowedPriorities.map((level) => (
-                <option key={level.usage} value={level.usage}>
-                  {isTeacher ? level.teacherOptionLabel : level.optionLabel}
-                </option>
-              ))}
-            </SelectInput>
-            {isStudent && (
-              <p className="pt-1 text-[11px] text-[var(--color-text-secondary)]">
-                Les étudiants peuvent réserver uniquement en usage libre.
+          {isStudent ? (
+            <div className="rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2">
+              <p className="text-[11px] text-[var(--color-text-muted)]">
+                Type d’usage
               </p>
-            )}
-            <p className="pt-0.5 text-[11px] text-[var(--color-text-muted)]">
-              Une demande plus prioritaire sur un créneau déjà occupé est envoyée en arbitrage au chef de département.
-            </p>
-          </FormField>
+              <p className="mt-0.5 font-medium text-[var(--color-text-primary)]">
+                Usage libre
+              </p>
+            </div>
+          ) : (
+            <FormField
+              label="Type d’usage et priorité"
+              htmlFor="bk-usage"
+              required
+            >
+              <SelectInput
+                id="bk-usage"
+                value={usage}
+                onChange={(e) => setUsage(e.target.value)}
+              >
+                {allowedPriorities.map((level) => (
+                  <option key={level.usage} value={level.usage}>
+                    {isTeacher ? level.teacherOptionLabel : level.optionLabel}
+                  </option>
+                ))}
+              </SelectInput>
+              <p className="pt-0.5 text-[11px] text-[var(--color-text-muted)]">
+                Une demande plus prioritaire sur un créneau déjà occupé est envoyée en arbitrage au chef de département.
+              </p>
+            </FormField>
+          )}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FormField label="Objet" htmlFor="bk-purpose" required>

@@ -20,6 +20,7 @@ build/
 
 # Supabase local temp files
 .supabase/
+supabase/.temp/
 
 # Archives locales
 super_sayns-main.zip

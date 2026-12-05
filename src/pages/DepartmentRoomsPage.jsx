@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { Building2 } from 'lucide-react'
-import Button from '../components/ui/Button'
 import DataTable from '../components/ui/DataTable'
 import { SelectInput } from '../components/ui/FormField'
 import PageHeader from '../components/ui/PageHeader'
@@ -150,14 +148,7 @@ export default function DepartmentRoomsPage() {
     <div className="space-y-4">
       <PageHeader
         title="Salles du département"
-        subtitle={`Locaux attribués à ${user?.department || 'votre département'} (${rooms.length} salles).`}
-        actions={
-          <Link to="/affectation-cours">
-            <Button variant="primary" size="sm">
-              Affecter aux spécialités
-            </Button>
-          </Link>
-        }
+        subtitle={`Locaux attribués à ${user?.department || 'votre département'} (${rooms.length} salles, lecture seule).`}
       />
 
       <SearchFilterBar

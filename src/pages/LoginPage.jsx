@@ -4,11 +4,8 @@ import { ArrowLeft, ChevronRight } from 'lucide-react'
 import Button from '../components/ui/Button'
 import { FormField, TextInput } from '../components/ui/FormField'
 import { useAuth } from '../context/AuthContext'
-import {
-  BRAND_CONFIG,
-  ENTRY_GROUPS,
-  getDemoCredentials,
-} from '../lib/api'
+import { BRAND_CONFIG, ENTRY_GROUPS, getDemoCredentials } from '../lib/api'
+import { getRoleHomePath } from '../lib/roleRoutes'
 
 export default function LoginPage() {
   const navigate = useNavigate()
@@ -42,12 +39,12 @@ export default function LoginPage() {
     setError('')
     setSubmitting(true)
     try {
-      await signIn({
+      const profile = await signIn({
         authMode: selectedEntry.authMode,
         identifier,
         password,
       })
-      navigate('/', { replace: true })
+      navigate(getRoleHomePath(profile?.role), { replace: true })
     } catch (err) {
       setError(err.message || 'Échec de la connexion.')
     } finally {
