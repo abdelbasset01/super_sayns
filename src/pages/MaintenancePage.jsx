@@ -39,7 +39,7 @@ import {
   formatDueAt,
   isGlassHazardCategory,
   previewTicketPriority,
-  sortTicketsByPriority,
+  sortTicketsByCreatedAt,
   urgencyLabel,
   urgencyTone,
 } from '../lib/ticketPriority'
@@ -161,7 +161,7 @@ function AtsLiveMaintenanceView() {
         assigned: assignedFilter,
         location: locationSearch.trim() || null,
       })
-      setTickets(sortTicketsByPriority(rows))
+      setTickets(sortTicketsByCreatedAt(rows))
     } catch (err) {
       setLoadError(
         err.message || 'Impossible de charger les pannes de votre périmètre.',
@@ -557,7 +557,7 @@ function AtsLiveMaintenanceView() {
             due_at: data.due_at,
           }
           setTickets((prev) =>
-            sortTicketsByPriority(
+            sortTicketsByCreatedAt(
               prev.map((item) =>
                 item.ticket_id === ticketId ? { ...item, ...patch } : item,
               ),
@@ -656,7 +656,7 @@ function MockMaintenanceView() {
         statusFilter === 'all' || ticket.status === statusFilter
       return matchesSearch && matchesStatus
     })
-    return sortTicketsByPriority(matching)
+    return sortTicketsByCreatedAt(matching)
   }, [tickets, search, statusFilter])
 
   const totalPages = Math.max(1, Math.ceil(filteredTickets.length / PAGE_SIZE))
@@ -718,7 +718,8 @@ function MockMaintenanceView() {
       plannedDate: 'À planifier',
       impactedBookingsCount: 0,
     }
-    setTickets((prev) => sortTicketsByPriority([newTicket, ...prev]))
+    setTickets((prev) => sortTicketsByCreatedAt([newTicket, ...prev]))
+    setCurrentPage(1)
     setReportOpen(false)
     setReportError('')
     setReportForm((prev) => ({

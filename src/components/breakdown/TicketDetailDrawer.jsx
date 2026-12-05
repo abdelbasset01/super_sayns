@@ -286,7 +286,7 @@ function TicketProgressForm({
 
       {needsAcceptance && (
         <p className="mt-1.5 rounded border border-[var(--color-status-warning-border)] bg-[var(--color-status-warning-bg)] px-2 py-1.5 text-[11px] font-medium text-[var(--color-status-warning-text)]">
-          La réception des travaux par le déclarant est requise avant la clôture définitive.
+          La réception des travaux par le Rectorat ou le Chef de département est requise avant la clôture définitive.
         </p>
       )}
       {isAlreadyResolved && acceptedAt && (
@@ -429,11 +429,10 @@ export default function TicketDetailDrawer({
     appliedAcceptance?.accepted_at ??
     ticket.accepted_at ??
     null
-  const isReporter = Boolean(
-    user?.id &&
-      ticket.reporter_id &&
-      String(ticket.reporter_id) === String(user.id),
-  )
+  const canApproveWorks =
+    ['rectorat', 'chef_departement'].includes(user?.role) &&
+    isResolved &&
+    effectiveProgress === 100
   const canSchedule =
     user?.role === 'ats' &&
     ['signale', 'signalé', 'planifie', 'planifié'].includes(normalizedStatus)
@@ -472,6 +471,8 @@ export default function TicketDetailDrawer({
     try {
       const data = await acceptIntervention(ticketId)
       setAppliedAcceptance(data)
+      setAppliedProgress(data)
+      onProgressUpdated?.(ticketId, data)
     } catch (err) {
       setAcceptError(err.message || 'Impossible d’enregistrer la réception.')
     } finally {
@@ -783,7 +784,7 @@ export default function TicketDetailDrawer({
               />
             )}
 
-            {!isStudent && (acceptedAt || (isReporter && isResolved)) && (
+            {canApproveWorks && (
               <section className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-xs">
                 <h3 className="flex items-center gap-1.5 font-semibold text-[var(--color-text-primary)]">
                   <CheckCircle2
@@ -797,7 +798,7 @@ export default function TicketDetailDrawer({
                   <p className="mt-1.5 text-[11px] font-medium text-[var(--color-status-success-text)]">
                     Travaux réceptionnés le {formatDateLabel(acceptedAt)}.
                   </p>
-                ) : isReporter && isResolved ? (
+                ) : (
                   <form onSubmit={handleAcceptWorks} className="mt-2.5 space-y-2">
                     <p className="text-[11px] text-[var(--color-text-secondary)]">
                       Confirmez que la réparation est conforme avant la clôture
@@ -828,10 +829,6 @@ export default function TicketDetailDrawer({
                       </Button>
                     </div>
                   </form>
-                ) : (
-                  <p className="mt-1.5 text-[11px] text-[var(--color-text-secondary)]">
-                    En attente de la réception par le déclarant.
-                  </p>
                 )}
               </section>
             )}

@@ -8,6 +8,7 @@ import {
   computeDueAt,
   dueState,
   previewTicketPriority,
+  sortTicketsByCreatedAt,
   sortTicketsByPriority,
   urgencyLabel,
   urgencyTone,
@@ -123,6 +124,21 @@ describe('Category-driven ticket priority & urgency', () => {
     assert.deepEqual(
       sorted.map((t) => t.ticket_id),
       [5, 3, 4, 2, 1],
+    )
+  })
+
+  it('sorts maintenance reports newest first with descending id tie-breaker', () => {
+    const tickets = [
+      { ticket_id: 10, priority_rank: 1, created_at: '2026-12-01T08:00:00Z' },
+      { ticket_id: 4, priority_rank: 1, created_at: '2026-12-04T09:00:00Z' },
+      { ticket_id: 7, priority_rank: 8, created_at: '2026-12-04T09:00:00Z' },
+      { ticket_id: 12, priority_rank: 4, created_at: '2026-12-03T08:00:00Z' },
+    ]
+
+    const sorted = sortTicketsByCreatedAt(tickets)
+    assert.deepEqual(
+      sorted.map((ticket) => ticket.ticket_id),
+      [7, 4, 12, 10],
     )
   })
 })

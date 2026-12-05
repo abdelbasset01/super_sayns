@@ -153,3 +153,22 @@ export function sortTicketsByPriority(tickets = []) {
     return Number(a.ticket_id ?? a.id ?? 0) - Number(b.ticket_id ?? b.id ?? 0)
   })
 }
+
+export function sortTicketsByCreatedAt(tickets = []) {
+  return [...tickets].sort((a, b) => {
+    const timeA = a.created_at ? new Date(a.created_at).getTime() : 0
+    const timeB = b.created_at ? new Date(b.created_at).getTime() : 0
+    if (!Number.isNaN(timeA) && !Number.isNaN(timeB) && timeA !== timeB) {
+      return timeB - timeA
+    }
+
+    const idA = a.ticket_id ?? a.id ?? 0
+    const idB = b.ticket_id ?? b.id ?? 0
+    const numericIdA = Number(idA)
+    const numericIdB = Number(idB)
+    if (Number.isFinite(numericIdA) && Number.isFinite(numericIdB)) {
+      return numericIdB - numericIdA
+    }
+    return String(idB).localeCompare(String(idA), undefined, { numeric: true })
+  })
+}
