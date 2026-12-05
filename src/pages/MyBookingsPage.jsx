@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { AlertTriangle } from 'lucide-react'
 import Button from '../components/ui/Button'
 import DataTable from '../components/ui/DataTable'
+import Modal from '../components/ui/Modal'
 import PageHeader from '../components/ui/PageHeader'
 import PriorityBadge from '../components/ui/PriorityBadge'
 import StatusBadge from '../components/ui/StatusBadge'
 import { useAuth } from '../context/AuthContext'
-import { cancelBooking, getMyBookings, supabase } from '../lib/api'
+import {
+  cancelBooking,
+  getBookingAlternatives,
+  getMyBookings,
+  supabase,
+} from '../lib/api'
 
 const STATUS_BADGE_MAP = {
   en_attente: { label: 'En attente', tone: 'warning' },
@@ -75,6 +82,10 @@ export default function MyBookingsPage() {
   const [error, setError] = useState('')
   const [activeTab, setActiveTab] = useState('upcoming')
   const [highlightedId, setHighlightedId] = useState(null)
+  const [altBooking, setAltBooking] = useState(null)
+  const [altList, setAltList] = useState([])
+  const [altLoading, setAltLoading] = useState(false)
+  const [altError, setAltError] = useState('')
 
   const loadBookings = useCallback(async () => {
     if (!user) return
@@ -163,6 +174,21 @@ export default function MyBookingsPage() {
     return bookings
   }, [bookings, activeTab])
 
+  const handleOpenAlternatives = async (bk) => {
+    setAltBooking(bk)
+    setAltList([])
+    setAltError('')
+    setAltLoading(true)
+    try {
+      const rows = await getBookingAlternatives(bk.id)
+      setAltList(rows)
+    } catch (err) {
+      setAltError(err.message || 'Impossible de charger les alternatives.')
+    } finally {
+      setAltLoading(false)
+    }
+  }
+
   const handleCancel = async (bookingId) => {
     setError('')
     setCancellingId(bookingId)
@@ -237,8 +263,28 @@ export default function MyBookingsPage() {
       render: (bk) => {
         const meta = STATUS_BADGE_MAP[bk.status] || STATUS_BADGE_MAP.en_attente
         return (
-          <div className="space-y-0.5">
-            <StatusBadge label={meta.label} tone={meta.tone} />
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <StatusBadge label={meta.label} tone={meta.tone} />
+              {bk.flagged && (
+                <StatusBadge label="Alerte maintenance" tone="warning" />
+              )}
+            </div>
+            {bk.flagged && (
+              <div className="space-y-1">
+                <p className="flex items-center gap-1 text-[11px] font-medium text-[var(--color-status-warning-text)]">
+                  <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  {bk.flag_reason || 'Salle impactée par une intervention'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleOpenAlternatives(bk)}
+                  className="text-[11px] font-medium text-[var(--color-primary)] hover:underline"
+                >
+                  Voir les alternatives
+                </button>
+              </div>
+            )}
             {bk.decision_reason && (
               <p className="max-w-[200px] truncate text-[11px] text-[var(--color-text-secondary)]" title={bk.decision_reason}>
                 {bk.decision_reason}
@@ -343,6 +389,80 @@ export default function MyBookingsPage() {
             : 'Aucune réservation trouvée pour ce filtre.'
         }
       />
+      <Modal
+        isOpen={Boolean(altBooking)}
+        onClose={() => setAltBooking(null)}
+        title={
+          altBooking
+            ? `Alternatives pour la réservation #${altBooking.id}`
+            : 'Alternatives compatibles'
+        }
+        subtitle={
+          altBooking
+            ? `${altBooking.room_label} — ${altBooking.flag_reason || 'Salle en maintenance'}`
+            : ''
+        }
+        size="sm"
+      >
+        <div className="space-y-3 text-xs">
+          {altLoading ? (
+            <p className="text-[var(--color-text-secondary)]">
+              Recherche de salles et créneaux compatibles...
+            </p>
+          ) : altError ? (
+            <p
+              role="alert"
+              className="text-[var(--color-status-danger-text)]"
+            >
+              {altError}
+            </p>
+          ) : altList.length === 0 ? (
+            <p className="text-[var(--color-text-secondary)]">
+              Aucune alternative automatique trouvée pour ce créneau. Vous pouvez lancer une nouvelle recherche de salle.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {altList.map((alt, idx) => {
+                const slot = formatDateRange(alt.start, alt.end)
+                return (
+                  <li
+                    key={`${alt.room_id}-${alt.start}-${idx}`}
+                    className="flex items-center justify-between gap-2 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2"
+                  >
+                    <div>
+                      <p className="font-semibold text-[var(--color-text-primary)]">
+                        {alt.code}
+                      </p>
+                      <p className="text-[11px] tabular-nums text-[var(--color-text-secondary)]">
+                        {slot.datePart} · {slot.timePart}
+                      </p>
+                    </div>
+                    <span className="text-[11px] font-medium text-[var(--color-primary)]">
+                      {alt.kind === 'autre_salle' ? 'Autre salle' : 'Autre créneau'}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+
+          <div className="flex justify-end gap-2 border-t border-[var(--color-border)] pt-3">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setAltBooking(null)}
+            >
+              Fermer
+            </Button>
+            <Link to="/rechercher-salle">
+              <Button type="button" variant="primary" size="sm">
+                Rechercher une salle
+              </Button>
+            </Link>
+          </div>
+        </div>
+      </Modal>
     </div>
   )
 }

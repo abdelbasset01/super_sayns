@@ -28,9 +28,9 @@ import {
   getAtsBreakdownDetail,
   getAtsBreakdowns,
   getMaintenanceCategories,
-  ROLE_LABELS,
   supabase,
 } from '../lib/api'
+import { ROLE_LABELS } from '../lib/roleRoutes'
 import {
   CATEGORY_META,
   URGENCY_RESPONSE_LABEL,
@@ -353,12 +353,17 @@ function AtsLiveMaintenanceView() {
           tone: 'neutral',
         }
         return (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <StatusBadge label={st.label} tone={st.tone} dot />
-            <StatusBadge
-              label={urgencyLabel(ticket.urgency)}
-              tone={urgencyTone(ticket.urgency)}
-            />
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <StatusBadge label={st.label} tone={st.tone} dot />
+              <StatusBadge
+                label={urgencyLabel(ticket.urgency)}
+                tone={urgencyTone(ticket.urgency)}
+              />
+            </div>
+            <p className="text-[11px] tabular-nums text-[var(--color-text-secondary)]">
+              Avancement : {ticket.progress ?? 0} %
+            </p>
           </div>
         )
       },
@@ -574,6 +579,28 @@ function AtsLiveMaintenanceView() {
             quote: data.quote,
             planned_start: data.planned_start,
             planned_end: data.planned_end,
+          }
+          setTickets((prev) =>
+            prev.map((item) =>
+              item.ticket_id === ticketId ? { ...item, ...patch } : item,
+            ),
+          )
+          const refreshed = await getAtsBreakdownDetail(ticketId)
+          if (refreshed) {
+            setSelectedDetail(refreshed)
+          } else {
+            setSelectedDetail((prev) =>
+              prev && (prev.ticket_id || prev.id) === ticketId
+                ? { ...prev, ...patch }
+                : prev,
+            )
+          }
+        }}
+        onProgressUpdated={async (ticketId, data) => {
+          const patch = {
+            status: data.status,
+            progress: data.progress,
+            final_cost: data.final_cost,
           }
           setTickets((prev) =>
             prev.map((item) =>

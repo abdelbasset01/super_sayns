@@ -19,11 +19,12 @@ import {
   X,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import { BRAND_CONFIG } from '../lib/api'
 import {
-  BRAND_CONFIG,
+  getRoleHomePath,
+  getRoleNavItems,
   ROLE_LABELS,
-  ROLE_NAVIGATION,
-} from '../lib/api'
+} from '../lib/roleRoutes'
 
 const ICON_MAP = {
   LayoutDashboard,
@@ -48,7 +49,8 @@ export default function AppLayout() {
 
   const [mobileMenuPath, setMobileMenuPath] = useState(null)
 
-  const navItems = ROLE_NAVIGATION[user?.role] || []
+  const homePath = getRoleHomePath(user?.role)
+  const navItems = getRoleNavItems(user?.role)
   const activeNav = navItems.find((item) => item.path === location.pathname)
   const mobileMenuOpen = mobileMenuPath === location.pathname
 
@@ -72,7 +74,7 @@ export default function AppLayout() {
       {/* En-tête de la barre latérale */}
       <div className="flex items-start justify-between gap-2 border-b-2 border-[var(--color-accent)] px-3.5 py-3.5">
         <Link
-          to="/"
+          to={homePath}
           onClick={() => isMobile && setMobileMenuPath(null)}
           title="Retour au tableau de bord"
           aria-label={`${BRAND_CONFIG.appName} — ${BRAND_CONFIG.universityName} — Retour au tableau de bord`}

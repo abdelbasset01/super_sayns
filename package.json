@@ -8,6 +8,9 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
+    "site": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/keep-site-running.ps1",
+    "site:start": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-site.ps1",
+    "site:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop-site.ps1",
     "test": "node --test tests/*.test.mjs",
     "test:api": "node scripts/test_r2_r6_client.mjs"
   },

@@ -5,6 +5,7 @@ import Button from '../components/ui/Button'
 import { FormField, TextInput } from '../components/ui/FormField'
 import { useAuth } from '../context/AuthContext'
 import { DEMO_ACCOUNTS, getDemoCredentials } from '../lib/api'
+import { getRoleHomePath } from '../lib/roleRoutes'
 
 function authModeFor(identifier) {
   return identifier.trim().includes('@') ? 'email' : 'matricule'
@@ -25,12 +26,12 @@ export default function LoginPage() {
     clearAuthNotice()
     setSubmitting(true)
     try {
-      await signIn({
+      const profile = await signIn({
         authMode: authModeFor(credentials.identifier),
         identifier: credentials.identifier,
         password: credentials.password,
       })
-      navigate('/', { replace: true })
+      navigate(getRoleHomePath(profile?.role), { replace: true })
     } catch (err) {
       setError(
         err.message ||

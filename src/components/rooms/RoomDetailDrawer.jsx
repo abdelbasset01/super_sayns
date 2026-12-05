@@ -4,7 +4,11 @@ import { X } from 'lucide-react'
 import Button from '../ui/Button'
 import PriorityBadge from '../ui/PriorityBadge'
 import StatusBadge from '../ui/StatusBadge'
-import { getRoomUpcomingBookings } from '../../lib/api'
+import { useAuth } from '../../context/AuthContext'
+import {
+  getRoomMaintenanceHistory,
+  getRoomUpcomingBookings,
+} from '../../lib/api'
 
 const AVAILABILITY_BADGE = {
   libre: { label: 'Libre', tone: 'success' },
@@ -18,6 +22,14 @@ const BOOKING_STATUS_BADGE = {
   refusee: { label: 'Refusée', tone: 'danger' },
   annulee: { label: 'Annulée', tone: 'neutral' },
   arbitrage: { label: 'Arbitrage', tone: 'warning' },
+}
+
+const MAINTENANCE_STATUS_BADGE = {
+  Signalé: { label: 'Signalé', tone: 'warning' },
+  Planifié: { label: 'Planifié', tone: 'neutral' },
+  'En cours': { label: 'En cours', tone: 'warning' },
+  Résolu: { label: 'Résolu', tone: 'success' },
+  Clôturé: { label: 'Clôturé', tone: 'success' },
 }
 
 function formatSlot(startIso, endIso) {
@@ -38,27 +50,68 @@ function formatSlot(startIso, endIso) {
   return `${dateStr} • ${startTime}–${endTime}`
 }
 
+function formatHistoryDay(value) {
+  if (!value) return ''
+  if (String(value).includes('/')) return String(value)
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return String(value)
+  return parsed.toLocaleDateString('fr-FR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  })
+}
+
 export default function RoomDetailDrawer({ room, onClose, onBook }) {
+  const { user } = useAuth()
+  const isStudent = user?.role === 'etudiant'
+  const currentRoomId = room?.room_id
   const [bookingsState, setBookingsState] = useState({
     roomId: null,
     rows: [],
   })
+  const [historyState, setHistoryState] = useState({
+    roomId: null,
+    data: null,
+  })
+  const [showAllHistory, setShowAllHistory] = useState(false)
 
   useEffect(() => {
-    if (!room) return undefined
+    if (!currentRoomId) return undefined
     let active = true
-    getRoomUpcomingBookings(room.room_id).then((rows) => {
+    getRoomUpcomingBookings(currentRoomId, user?.role).then((rows) => {
       if (active) {
-        setBookingsState({ roomId: room.room_id, rows })
+        setBookingsState({ roomId: currentRoomId, rows })
       }
     })
     return () => {
       active = false
     }
-  }, [room])
+  }, [currentRoomId, user?.role])
 
-  const loadingBookings = Boolean(room && bookingsState.roomId !== room.room_id)
-  const bookings = bookingsState.roomId === room?.room_id ? bookingsState.rows : []
+  useEffect(() => {
+    if (!currentRoomId) return undefined
+    let active = true
+    setShowAllHistory(false)
+    getRoomMaintenanceHistory(currentRoomId).then((data) => {
+      if (active) {
+        setHistoryState({ roomId: currentRoomId, data })
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [currentRoomId])
+
+  const loadingBookings = Boolean(currentRoomId && bookingsState.roomId !== currentRoomId)
+  const bookings = bookingsState.roomId === currentRoomId ? bookingsState.rows : []
+  const loadingHistory = Boolean(currentRoomId && historyState.roomId !== currentRoomId)
+  const history = historyState.roomId === currentRoomId ? historyState.data : null
+  const historyTickets = history?.tickets || []
+  const visibleHistory = showAllHistory
+    ? historyTickets
+    : historyTickets.slice(0, 5)
+  const totalCost = history?.total_final_cost
 
   useEffect(() => {
     if (!room) return undefined
@@ -158,10 +211,12 @@ export default function RoomDetailDrawer({ room, onClose, onBook }) {
             )}
           </section>
 
-          {/* Réservations à venir */}
+          {/* Réservations / créneaux occupés */}
           <section>
             <h3 className="text-xs font-semibold text-[var(--color-text-primary)]">
-              Réservations à venir ({bookings.length})
+              {isStudent
+                ? `Créneaux occupés à venir (${bookings.length})`
+                : `Réservations à venir (${bookings.length})`}
             </h3>
             {loadingBookings ? (
               <p className="mt-2 text-xs text-[var(--color-text-secondary)]">
@@ -169,7 +224,9 @@ export default function RoomDetailDrawer({ room, onClose, onBook }) {
               </p>
             ) : bookings.length === 0 ? (
               <p className="mt-1.5 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2.5 text-xs text-[var(--color-text-secondary)]">
-                Aucune réservation prévue sur cette salle.
+                {isStudent
+                  ? 'Aucun créneau occupé prévu sur cette salle.'
+                  : 'Aucune réservation prévue sur cette salle.'}
               </p>
             ) : (
               <ul className="mt-2 divide-y divide-[var(--color-border)] rounded border border-[var(--color-border)]">
@@ -184,17 +241,92 @@ export default function RoomDetailDrawer({ room, onClose, onBook }) {
                           {formatSlot(bk.start_at, bk.end_at)}
                         </span>
                         <div className="flex items-center gap-1.5">
-                          <PriorityBadge usage={bk.usage} />
-                          <StatusBadge label={st.label} tone={st.tone} />
+                          {!isStudent && <PriorityBadge usage={bk.usage} />}
+                          <StatusBadge
+                            label={isStudent ? 'Occupée' : st.label}
+                            tone={isStudent ? 'danger' : st.tone}
+                          />
                         </div>
                       </div>
-                      <p className="mt-0.5 text-[11px] text-[var(--color-text-secondary)]">
-                        {bk.purpose || 'Occupation planifiée'}
-                      </p>
+                      {!isStudent && (
+                        <p className="mt-0.5 text-[11px] text-[var(--color-text-secondary)]">
+                          {bk.purpose || 'Occupation planifiée'}
+                        </p>
+                      )}
                     </li>
                   )
                 })}
               </ul>
+            )}
+          </section>
+
+          {/* Historique des interventions (MA-05) */}
+          <section>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold text-[var(--color-text-primary)]">
+                {`Historique des interventions (${history?.count ?? historyTickets.length})`}
+              </h3>
+              {typeof totalCost === 'number' && (
+                <span className="text-[11px] font-medium tabular-nums text-[var(--color-text-secondary)]">
+                  Coût cumulé : {Number(totalCost).toLocaleString('fr-FR')} DA
+                </span>
+              )}
+            </div>
+            {loadingHistory ? (
+              <p className="mt-2 text-xs text-[var(--color-text-secondary)]">
+                Chargement...
+              </p>
+            ) : historyTickets.length === 0 ? (
+              <p className="mt-1.5 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2.5 text-xs text-[var(--color-text-secondary)]">
+                Aucune intervention enregistrée sur cette salle.
+              </p>
+            ) : (
+              <>
+                <ul className="mt-2 divide-y divide-[var(--color-border)] rounded border border-[var(--color-border)]">
+                  {visibleHistory.map((tk) => {
+                    const st =
+                      MAINTENANCE_STATUS_BADGE[tk.status] || {
+                        label: tk.status || '—',
+                        tone: 'neutral',
+                      }
+                    return (
+                      <li key={tk.ticket_id} className="px-3 py-2 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-medium tabular-nums text-[var(--color-text-primary)]">
+                            {tk.ticket_number}
+                          </span>
+                          <StatusBadge label={st.label} tone={st.tone} />
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-[var(--color-text-secondary)]">
+                          {tk.category_name_fr || 'Intervention'} ·{' '}
+                          {formatHistoryDay(tk.created_at)}
+                          {tk.provider ? ` · ${tk.provider}` : ''}
+                        </p>
+                        <p className="mt-0.5 line-clamp-2 text-[11px] text-[var(--color-text-muted)]">
+                          {tk.description}
+                        </p>
+                        {tk.final_cost != null && (
+                          <p className="mt-0.5 text-[11px] font-medium tabular-nums text-[var(--color-text-primary)]">
+                            Coût final :{' '}
+                            {Number(tk.final_cost).toLocaleString('fr-FR')} DA
+                          </p>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+                {historyTickets.length > 5 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllHistory((value) => !value)}
+                    className="mt-2 text-[11px] font-medium text-[var(--color-primary)] underline"
+                  >
+                    {showAllHistory
+                      ? 'Afficher moins'
+                      : `Afficher les ${historyTickets.length} interventions`}
+                  </button>
+                )}
+              </>
             )}
           </section>
         </div>
