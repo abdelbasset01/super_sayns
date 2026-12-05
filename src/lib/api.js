@@ -861,7 +861,6 @@ export async function getMyBreakdownReports(user) {
   return (Array.isArray(data) ? data : []).map((t) => ({
     ...t,
     provider: hideCosts ? null : t.provider || null,
-    quote: hideCosts ? null : t.quote ?? null,
     final_cost: hideCosts ? null : t.final_cost ?? null,
     assigned_fixer_name:
       user.role === 'etudiant' ? null : t.assigned_fixer_name || null,
@@ -931,7 +930,7 @@ export async function overrideTicketUrgency(ticketId, urgency, reason = null) {
 
 export async function planIntervention(
   ticketId,
-  { startAt, endAt, provider, quote = null },
+  { startAt, endAt, provider },
 ) {
   await requireSession()
   const cleanProvider = (provider || '').trim()
@@ -941,20 +940,12 @@ export async function planIntervention(
   if (!startAt || !endAt || new Date(endAt) <= new Date(startAt)) {
     throw new Error('La date/heure de fin doit être postérieure au début.')
   }
-  const numericQuote =
-    quote === null || quote === undefined || String(quote).trim() === ''
-      ? null
-      : Number(quote)
-  if (numericQuote !== null && (Number.isNaN(numericQuote) || numericQuote < 0)) {
-    throw new Error('Le devis doit être un montant positif ou nul.')
-  }
 
   const { data, error } = await supabase.rpc('plan_intervention', {
     p_ticket: Number(ticketId),
     p_start: new Date(startAt).toISOString(),
     p_end: new Date(endAt).toISOString(),
     p_provider: cleanProvider,
-    p_quote: numericQuote,
   })
   if (error) {
     throw new Error(

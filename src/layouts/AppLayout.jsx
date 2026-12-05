@@ -50,8 +50,11 @@ export default function AppLayout() {
   const [mobileMenuPath, setMobileMenuPath] = useState(null)
 
   const homePath = getRoleHomePath(user?.role)
-  const navItems = getRoleNavItems(user?.role)
-  const activeNav = navItems.find((item) => item.path === location.pathname)
+  const allNavItems = getRoleNavItems(user?.role)
+  // The top-right header already exposes notifications, so keep it out of the
+  // sidebar for every role while leaving the route reachable through the bell.
+  const navItems = allNavItems.filter((item) => item.path !== '/notifications')
+  const activeNav = allNavItems.find((item) => item.path === location.pathname)
   const mobileMenuOpen = mobileMenuPath === location.pathname
 
   useEffect(() => {
@@ -150,11 +153,6 @@ export default function AppLayout() {
                     <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span className="truncate">{item.label}</span>
                   </span>
-                  {item.path === '/notifications' && unreadCount > 0 && (
-                    <span className="rounded bg-[var(--color-accent)] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-white">
-                      {unreadCount}
-                    </span>
-                  )}
                 </>
               )}
             </NavLink>

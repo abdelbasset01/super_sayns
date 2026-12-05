@@ -327,16 +327,16 @@ begin
 
   -- Rescheduling: remove flags on bookings that no longer overlap the new
   -- window. Overlapping bookings are flagged again below.
-  update bookings b
+  update bookings bk
      set flagged = false,
          flag_reason = null
-   where b.room_id = t.room_id
-     and b.flagged = true
-     and b.flag_reason = 'Salle en maintenance (' || t.number || ')'
+   where bk.room_id = t.room_id
+     and bk.flagged = true
+     and bk.flag_reason = 'Salle en maintenance (' || t.number || ')'
      and not (
-       b.status in ('en_attente', 'confirmee')
-       and b.start_at < p_end
-       and b.end_at > p_start
+       bk.status in ('en_attente', 'confirmee')
+       and bk.start_at < p_end
+       and bk.end_at > p_start
      );
 
   v_when := to_char(p_start at time zone 'Africa/Algiers', 'DD/MM/YYYY HH24:MI')

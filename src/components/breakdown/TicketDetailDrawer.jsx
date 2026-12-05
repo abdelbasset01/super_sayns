@@ -77,9 +77,6 @@ function InterventionScheduleForm({ ticket, ticketId, onPlanned }) {
   const [providerName, setProviderName] = useState(
     existingProvider || 'Maintenance interne ATS',
   )
-  const [quote, setQuote] = useState(
-    ticket.quote != null ? String(ticket.quote) : '',
-  )
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [feedback, setFeedback] = useState('')
@@ -103,7 +100,6 @@ function InterventionScheduleForm({ ticket, ticketId, onPlanned }) {
         startAt,
         endAt,
         provider: providerName,
-        quote,
       })
       const impactedCount = Array.isArray(data?.impacted)
         ? data.impacted.length
@@ -130,8 +126,8 @@ function InterventionScheduleForm({ ticket, ticketId, onPlanned }) {
       </h3>
       <p className="mt-0.5 text-[11px] text-[var(--color-text-secondary)]">
         {hasExistingPlan
-          ? 'Modifiez le créneau, le prestataire ou le devis. Les réservations qui ne sont plus impactées seront automatiquement débloquées.'
-          : 'Définissez le créneau, le prestataire (interne ou externe) et le devis éventuel. Le déclarant sera notifié automatiquement.'}
+          ? 'Modifiez le créneau ou le prestataire. Les réservations qui ne sont plus impactées seront automatiquement débloquées.'
+          : 'Définissez le créneau et le prestataire (interne ou externe). Le déclarant sera notifié automatiquement.'}
       </p>
 
       <form onSubmit={handleSubmit} className="mt-2.5 space-y-2.5">
@@ -202,21 +198,6 @@ function InterventionScheduleForm({ ticket, ticketId, onPlanned }) {
             className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 py-1.5 text-xs text-[var(--color-text-primary)]"
           />
         </div>
-
-        <label className="block space-y-1">
-          <span className="text-[11px] font-medium text-[var(--color-text-secondary)]">
-            Devis (DA, optionnel)
-          </span>
-          <input
-            type="number"
-            min="0"
-            step="0.01"
-            value={quote}
-            onChange={(e) => setQuote(e.target.value)}
-            placeholder="Ex. : 18000"
-            className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--color-text-primary)]"
-          />
-        </label>
 
         {error && (
           <p
@@ -335,11 +316,7 @@ function TicketProgressForm({
               step="0.01"
               value={finalCost}
               onChange={(e) => setFinalCost(e.target.value)}
-              placeholder={
-                ticket.quote != null
-                  ? `Devis : ${ticket.quote}`
-                  : 'Ex. : 15000'
-              }
+              placeholder="Ex. : 15000"
               className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--color-text-primary)]"
             />
           </label>
@@ -478,7 +455,6 @@ export default function TicketDetailDrawer({
   const effectiveProvider = hideCosts
     ? null
     : appliedPlan?.provider ?? ticket.provider
-  const effectiveQuote = hideCosts ? null : appliedPlan?.quote ?? ticket.quote
   const effectiveFinalCost = hideCosts
     ? null
     : appliedProgress?.final_cost ?? ticket.final_cost
@@ -769,16 +745,6 @@ export default function TicketDetailDrawer({
                     </dd>
                   </div>
                 )}
-                {effectiveQuote != null && (
-                  <div>
-                    <dt className="text-[11px] text-[var(--color-text-muted)]">
-                      Devis
-                    </dt>
-                    <dd className="mt-0.5 font-medium tabular-nums text-[var(--color-text-primary)]">
-                      {Number(effectiveQuote).toLocaleString('fr-FR')} DA
-                    </dd>
-                  </div>
-                )}
                 {effectiveFinalCost != null && (
                   <div>
                     <dt className="text-[11px] text-[var(--color-text-muted)]">
@@ -823,7 +789,6 @@ export default function TicketDetailDrawer({
                 ticket={{
                   ...ticket,
                   provider: effectiveProvider,
-                  quote: effectiveQuote,
                   planned_start: effectivePlannedStart,
                   planned_end: effectivePlannedEnd,
                 }}
@@ -850,7 +815,6 @@ export default function TicketDetailDrawer({
                 ticket={{
                   ...ticket,
                   progress: effectiveProgress,
-                  quote: effectiveQuote,
                   final_cost: effectiveFinalCost,
                 }}
                 ticketId={ticketId}

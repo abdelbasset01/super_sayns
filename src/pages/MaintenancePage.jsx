@@ -331,9 +331,6 @@ function AtsLiveMaintenanceView() {
           {ticket.provider && (
             <p className="mt-0.5 text-[11px] text-[var(--color-text-secondary)]">
               {ticket.provider}
-              {ticket.quote != null
-                ? ` · ${Number(ticket.quote).toLocaleString('fr-FR')} DA`
-                : ''}
             </p>
           )}
           {ticket.planned_start && (
@@ -576,7 +573,6 @@ function AtsLiveMaintenanceView() {
           const patch = {
             status: data.status || 'planifie',
             provider: data.provider,
-            quote: data.quote,
             planned_start: data.planned_start,
             planned_end: data.planned_end,
           }
