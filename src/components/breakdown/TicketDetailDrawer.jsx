@@ -236,16 +236,11 @@ function InterventionScheduleForm({ ticket, ticketId, onPlanned }) {
 }
 
 function TicketProgressForm({
-  ticket,
   ticketId,
   effectiveStatus,
   onUpdated,
   acceptedAt,
 }) {
-  const [finalCost, setFinalCost] = useState(
-    ticket.final_cost != null ? String(ticket.final_cost) : '',
-  )
-  const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [feedback, setFeedback] = useState('')
@@ -259,17 +254,13 @@ function TicketProgressForm({
     setFeedback('')
     setSaving(true)
     const nextStatus = isAlreadyResolved ? 'clos' : 'resolu'
-    const defaultNote = isAlreadyResolved
-      ? 'Ticket clôturé après vérification'
-      : 'Panne réparée et vérifiée'
     try {
       const data = await updateTicketProgress(ticketId, {
         progress: 100,
         status: nextStatus,
-        note: note.trim() || defaultNote,
-        finalCost,
+        note: null,
+        finalCost: null,
       })
-      setNote('')
       setFeedback(
         nextStatus === 'clos'
           ? 'Ticket clôturé (100 %).'
@@ -305,36 +296,6 @@ function TicketProgressForm({
       )}
 
       <form onSubmit={handleResolve} className="mt-2.5 space-y-2.5">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <label className="block space-y-1">
-            <span className="text-[11px] font-medium text-[var(--color-text-secondary)]">
-              Coût final (DA, optionnel)
-            </span>
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={finalCost}
-              onChange={(e) => setFinalCost(e.target.value)}
-              placeholder="Ex. : 15000"
-              className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--color-text-primary)]"
-            />
-          </label>
-
-          <label className="block space-y-1">
-            <span className="text-[11px] font-medium text-[var(--color-text-secondary)]">
-              Note (optionnel)
-            </span>
-            <input
-              type="text"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Ex. : Réparation vérifiée"
-              className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 py-1.5 text-xs text-[var(--color-text-primary)]"
-            />
-          </label>
-        </div>
-
         {error && (
           <p
             role="alert"
@@ -812,11 +773,6 @@ export default function TicketDetailDrawer({
             {canUpdateProgress && (
               <TicketProgressForm
                 key={`progress-${ticketId}`}
-                ticket={{
-                  ...ticket,
-                  progress: effectiveProgress,
-                  final_cost: effectiveFinalCost,
-                }}
                 ticketId={ticketId}
                 effectiveStatus={effectiveStatus}
                 acceptedAt={acceptedAt}
@@ -827,7 +783,7 @@ export default function TicketDetailDrawer({
               />
             )}
 
-            {(acceptedAt || (isReporter && isResolved)) && (
+            {!isStudent && (acceptedAt || (isReporter && isResolved)) && (
               <section className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-xs">
                 <h3 className="flex items-center gap-1.5 font-semibold text-[var(--color-text-primary)]">
                   <CheckCircle2
